@@ -532,7 +532,8 @@ set(DEKI_3D_TEST_SOURCES Raster3D.cpp Mesh3DBackend.cpp MeshAsset.cpp editor/Obj
     ../deki-rendering/ScreenEffect.cpp ../deki-rendering/ShaderAsset.cpp ../deki-rendering/QuadBlit.cpp
     ../deki-rendering/WholeScaleRows.cpp
     ../deki-rendering/RenderProfiler.cpp ../deki-rendering/editor/ShaderUses.cpp
-    ../deki-rendering/editor/EffectShaderUse.cpp)
+    ../deki-rendering/editor/EffectShaderUse.cpp ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp
+    ImpostorAsset.cpp editor/ImpostorBaker.cpp)
 set(DEKI_3D_TEST_DEFINES DEKI_CAPABILITY_OPENGL DEKI_RENDERING_EXPORTS
     "DEKI_3D_SOURCE_DIR=\"${DEKI_PACKAGES_DIR}/deki-3d\"")
 deki_add_package_tests(deki-3d TARGET Deki3DTests NEEDS_EDITOR SOURCES ${DEKI_3D_TEST_SOURCES}
