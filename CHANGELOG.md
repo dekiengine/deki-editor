@@ -7,6 +7,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **Package gizmos in the 3D Scene view.** The selected object's editors get
+  OnDrawGizmosSelected over the 3D picture too, and SceneView tells them where
+  the view is: `Is3D()`, `MouseRay()` and `WorldToScreen()`. A gizmo that
+  claims the mouse keeps a press from picking objects. deki-terrain's brushes
+  work through it.
 - The Play view's toolbar has a sound switch: the speaker beside the touch
   cell mutes the game's sound, and the choice is kept. It sets the SDL hint
   `DEKI_AUDIO_MUTED`, which SDL3 Integration's sound outputs obey.

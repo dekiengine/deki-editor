@@ -5,6 +5,8 @@
 #include "../../EditorApp.h"
 
 #include <deki-editor/CommandHistory.h>
+#include <deki-editor/CustomEditor.h>
+#include <deki-editor/SceneView.h>
 #include <deki-editor/EditorTexture.h>
 #include <deki/ICamera.h>
 #include <deki/Math.h>
@@ -249,6 +251,7 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
     HandleNavigation(hovered, mouse);
     UpdateViewProjection(size);
     HandleTools(scene, tool, hovered, mouse);
+    ShareWithGizmos(hovered, mouse);
 
     // The editor camera, in perspective where the view is: the 3D pass draws
     // through it as through a scene's own perspective camera.
@@ -352,9 +355,50 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
     if (Deki::Object* selected = m_App->GetSelectedObject())
     {
         DrawGizmo(drawList, selected, tool);
+        CallGizmos(drawList, selected);
     }
     DrawAxes(drawList);
     drawList->PopClipRect();
+}
+
+void SceneView3D::ShareWithGizmos(bool hovered, const ImVec2& mouse)
+{
+    // The way through the mouse: the view's forward, turned by where the
+    // mouse is on the canvas.
+    const Vector3 forward = Forward();
+    const Vector3 up = Up();
+    const Vector3 right = Vector3(forward.y * up.z - forward.z * up.y, forward.z * up.x - forward.x * up.z,
+                                  forward.x * up.y - forward.y * up.x);
+    const float aspect = m_Size.y > 0.0f ? m_Size.x / m_Size.y : 1.0f;
+    const float tanHalf = std::tan(FieldOfView() * 0.5f);
+    const float nx = m_Size.x > 0.0f ? ((mouse.x - m_TopLeft.x) / m_Size.x) * 2.0f - 1.0f : 0.0f;
+    const float ny = m_Size.y > 0.0f ? 1.0f - ((mouse.y - m_TopLeft.y) / m_Size.y) * 2.0f : 0.0f;
+    Vector3 direction = forward + right * (nx * tanHalf * aspect) + up * (ny * tanHalf);
+    direction.Normalize();
+    auto& view = SceneView::Get();
+    view.Set3D(true, m_ViewProjection.m, Eye(), direction, m_TopLeft.x, m_TopLeft.y, m_Size.x, m_Size.y);
+    view.SetPointerOnCanvas(hovered);
+}
+
+void SceneView3D::CallGizmos(ImDrawList* drawList, Deki::Object* selected)
+{
+    // What a selected object's editors draw and take the mouse for, over the
+    // picture; a claim keeps the next press from picking (HandleTools).
+    auto& view = SceneView::Get();
+    view.ClearMouseClaim();
+    view.SetDrawList(drawList);
+    auto& editors = CustomEditorRegistry::Instance();
+    auto& components = Deki::ComponentRegistry::Instance();
+    for (Deki::Component* comp : selected->GetComponents())
+    {
+        const Deki::ComponentMeta* meta = components.GetMeta(comp->GetType());
+        CustomEditor* editor = meta && meta->name ? editors.GetEditorForComponent(meta->name, comp) : nullptr;
+        if (editor)
+        {
+            editor->OnDrawGizmosSelected(comp);
+        }
+    }
+    view.SetDrawList(nullptr);
 }
 
 void SceneView3D::HandleNavigation(bool hovered, const ImVec2& mouse)
@@ -593,8 +637,10 @@ void SceneView3D::HandleTools(Deki::Scene* scene, SceneTool& tool, bool hovered,
         }
     }
 
-    // A press: a gizmo handle starts a drag, anywhere else picks.
-    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt && m_DragHandle == Handle::None)
+    // A press: a gizmo handle starts a drag, anywhere else picks, unless a
+    // package's gizmo has the mouse (a terrain brush).
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !io.KeyAlt && m_DragHandle == Handle::None &&
+        !SceneView::Get().IsMouseClaimed())
     {
         const Handle handle = HandleUnder(selected, tool, mouse);
         if (handle != Handle::None)

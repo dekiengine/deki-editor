@@ -1287,6 +1287,7 @@ void SceneViewPanel::DrawSceneCanvas()
     // object first, so editors can read its screen position and zoom through
     // SceneView::Get().
     DekiEditor::SceneView::Get().ClearMouseClaim();
+    DekiEditor::SceneView::Get().Leave3D();
     if (m_Toolbar->ShowGizmos() && scene && m_EditorCamera)
     {
         auto& editorRegistry = DekiEditor::CustomEditorRegistry::Instance();

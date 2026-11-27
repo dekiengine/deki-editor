@@ -94,6 +94,11 @@ private:
     void DrawGrid(ImDrawList* drawList) const;
     void DrawGizmo(ImDrawList* drawList, Deki::Object* obj, SceneTool tool) const;
     void DrawAxes(ImDrawList* drawList) const;
+    /// Tells SceneView where the view is this frame (its 3D part), for
+    /// package gizmos.
+    void ShareWithGizmos(bool hovered, const ImVec2& mouse);
+    /// The selected object's editors' OnDrawGizmosSelected, over the picture.
+    void CallGizmos(ImDrawList* drawList, Deki::Object* selected);
 
     EditorApp* m_App;
     std::unique_ptr<EditModeRenderer> m_Renderer;

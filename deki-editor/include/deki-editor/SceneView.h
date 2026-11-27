@@ -4,6 +4,7 @@
 
 #include <deki-editor/EditorExport.h>
 #include <deki/Engine.h>  // Deki::ColorFormat
+#include <deki/Vector.h>
 namespace Deki
 {
 class Object;
@@ -153,6 +154,34 @@ public:
     bool IsMouseClaimed() const { return m_MouseClaimed; }
     void ClearMouseClaim() { m_MouseClaimed = false; }
 
+    // =========================================================================
+    // The 3D view
+    //
+    // Where the Scene view draws in 3D, it calls the selected object's
+    // OnDrawGizmosSelected after the picture, with these set, so a package
+    // can work in the world: a terrain's brush follows the mouse over the
+    // ground. Its Draw* calls are in screen pixels, as in 2D; a claimed
+    // mouse (ClaimMouse) neither picks nor moves objects.
+    // =========================================================================
+
+    /// Whether the Scene view draws in 3D this frame.
+    bool Is3D() const { return m_Is3D; }
+    /// The eye and the way from it through the mouse, in world space. False
+    /// in 2D.
+    bool MouseRay(Deki::Vector3& origin, Deki::Vector3& direction) const;
+    /// A world point's screen pixel. False in 2D, or behind the eye.
+    bool WorldToScreen(const Deki::Vector3& world, float& x, float& y) const;
+
+    /// Internal: SceneView3D, each frame. `viewProjection` is column-major,
+    /// as Deki::Mat4's m[column][row]; the canvas is in screen pixels.
+    void Set3D(bool on, const float (&viewProjection)[4][4], const Deki::Vector3& eye,
+               const Deki::Vector3& mouseDirection, float canvasX, float canvasY, float canvasWidth,
+               float canvasHeight);
+    /// Internal: the 2D view, each frame.
+    void Leave3D() { m_Is3D = false; }
+    /// Internal: the draw list gizmos draw into outside BeginObject.
+    void SetDrawList(ImDrawList* drawList) { m_DrawList = drawList; }
+
 private:
     SceneView() = default;
     ~SceneView() = default;
@@ -182,6 +211,17 @@ private:
 
     bool m_PointerOnCanvas = false;
     bool m_MouseClaimed = false;
+
+    // The 3D view's, last: a package built before them reads the members
+    // above where they were.
+    bool m_Is3D = false;
+    float m_ViewProjection[4][4] = {};
+    Deki::Vector3 m_Eye;
+    Deki::Vector3 m_MouseDirection;
+    float m_CanvasX = 0.0f;
+    float m_CanvasY = 0.0f;
+    float m_CanvasWidth = 0.0f;
+    float m_CanvasHeight = 0.0f;
 };
 
 }  // namespace DekiEditor

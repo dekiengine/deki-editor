@@ -101,6 +101,56 @@ void SceneView::EndObject()
     m_IsSelected = false;
 }
 
+void SceneView::Set3D(bool on, const float (&viewProjection)[4][4], const Deki::Vector3& eye,
+                      const Deki::Vector3& mouseDirection, float canvasX, float canvasY, float canvasWidth,
+                      float canvasHeight)
+{
+    m_Is3D = on;
+    for (int c = 0; c < 4; ++c)
+    {
+        for (int r = 0; r < 4; ++r)
+        {
+            m_ViewProjection[c][r] = viewProjection[c][r];
+        }
+    }
+    m_Eye = eye;
+    m_MouseDirection = mouseDirection;
+    m_CanvasX = canvasX;
+    m_CanvasY = canvasY;
+    m_CanvasWidth = canvasWidth;
+    m_CanvasHeight = canvasHeight;
+}
+
+bool SceneView::MouseRay(Deki::Vector3& origin, Deki::Vector3& direction) const
+{
+    if (!m_Is3D)
+    {
+        return false;
+    }
+    origin = m_Eye;
+    direction = m_MouseDirection;
+    return true;
+}
+
+bool SceneView::WorldToScreen(const Deki::Vector3& p, float& x, float& y) const
+{
+    if (!m_Is3D)
+    {
+        return false;
+    }
+    const auto& m = m_ViewProjection;
+    const float cx = m[0][0] * p.x + m[1][0] * p.y + m[2][0] * p.z + m[3][0];
+    const float cy = m[0][1] * p.x + m[1][1] * p.y + m[2][1] * p.z + m[3][1];
+    const float w = m[0][3] * p.x + m[1][3] * p.y + m[2][3] * p.z + m[3][3];
+    if (w <= 1e-4f)
+    {
+        return false;
+    }
+    x = m_CanvasX + (cx / w * 0.5f + 0.5f) * m_CanvasWidth;
+    y = m_CanvasY + (0.5f - cy / w * 0.5f) * m_CanvasHeight;
+    return true;
+}
+
 }  // namespace DekiEditor
 
 #endif  // DEKI_EDITOR
