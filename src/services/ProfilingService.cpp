@@ -1,5 +1,7 @@
 #include "ProfilingService.h"
 #include <algorithm>
+#include <cstring>
+#include <deki/profiling/Profiler.h>
 #include <deki/providers/Memory.h>
 
 #ifdef _WIN32
@@ -23,6 +25,20 @@ bool ProfilingService::s_Initialized = false;
 bool ProfilingService::s_IsRecording = false;
 
 bool ProfilingService::s_DeepProfileEnabled = false;
+
+namespace
+{
+// The engine's profiling macros, into the Profiler while it records.
+bool EngineScopeBegin(const char* category, const char* name)
+{
+    return ProfilingService::Get().PushEngineEvent(category, name);
+}
+
+void EngineScopeEnd()
+{
+    ProfilingService::Get().PopEvent(0);
+}
+}  // namespace
 
 ProfilingService& ProfilingService::Get()
 {
@@ -94,6 +110,7 @@ void ProfilingService::StartRecording()
     m_IsRecording = true;
     s_IsRecording = true;
     SetProfilerSourcesRecording(true);
+    Deki::Profiling::SetHooks(&EngineScopeBegin, &EngineScopeEnd);
 }
 
 void ProfilingService::StopRecording()
@@ -101,6 +118,7 @@ void ProfilingService::StopRecording()
     m_IsRecording = false;
     s_IsRecording = false;
     SetProfilerSourcesRecording(false);
+    Deki::Profiling::SetHooks(nullptr, nullptr);
 }
 
 void ProfilingService::BeginFrame()
@@ -120,6 +138,8 @@ void ProfilingService::BeginFrame()
 
         m_EventStack.clear();
         m_EventStack.push_back(m_CurrentFrameRoot.get());
+        m_InFrame = true;
+        m_FrameThread = std::this_thread::get_id();
     }
 }
 
@@ -141,6 +161,9 @@ void ProfilingService::EndFrame()
                 std::chrono::duration_cast<std::chrono::microseconds>(frameEnd.time_since_epoch()).count();
             m_CurrentFrameRoot->durationUs = endTimeUs - m_CurrentFrameRoot->startTimeUs;
         }
+        // The frame goes to the history below: nothing more goes into it.
+        m_EventStack.clear();
+        m_InFrame = false;
     }
 
     FrameData frameData;
@@ -209,6 +232,28 @@ void ProfilingService::PushEvent(const char* category, const char* name)
         parent->children.push_back(std::move(event));
         m_EventStack.push_back(eventPtr);
     }
+}
+
+bool ProfilingService::PushEngineEvent(const char* category, const char* name)
+{
+    if (!m_IsRecording || !name)
+    {
+        return false;
+    }
+    {
+        std::lock_guard<std::mutex> lock(m_EventMutex);
+        if (!m_InFrame || m_EventStack.empty() || std::this_thread::get_id() != m_FrameThread)
+        {
+            return false;
+        }
+        // Play mode wraps some engine calls in a scope of the same name.
+        if (m_EventStack.back()->name == name)
+        {
+            return false;
+        }
+    }
+    PushEvent(category ? category : "", name);
+    return true;
 }
 
 void ProfilingService::PushEventIdle(const char* category, const char* name)

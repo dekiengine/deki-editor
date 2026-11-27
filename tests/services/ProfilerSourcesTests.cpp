@@ -3,6 +3,7 @@
 // changes, its spans handed over with its lane, and never called once removed.
 
 #include <deki-editor/ProfilerSources.h>
+#include <deki/profiling/Profiler.h>
 
 #include <gtest/gtest.h>
 
@@ -67,6 +68,50 @@ TEST(ProfilerSources, SpansComeWithTheirLane)
     CollectProfilerSpans(spans);
     EXPECT_TRUE(spans.empty());
     EXPECT_EQ(source.collected, 1) << "never called once removed";
+}
+
+// The engine's profiling macros reach the Profiler only while it has set its
+// hooks, and a scope it did not take is never ended.
+int s_Begun = 0;
+int s_Ended = 0;
+bool s_Take = true;
+
+TEST(ProfilerSources, EngineScopesReachTheHooksWhileSet)
+{
+    s_Begun = s_Ended = 0;
+    {
+        DEKI_PROFILE_SCOPE_C("rendering", "unhooked");
+    }
+    EXPECT_EQ(s_Begun, 0);
+
+    Deki::Profiling::SetHooks(
+        [](const char* category, const char* name)
+        {
+            EXPECT_STREQ(category, "rendering");
+            EXPECT_TRUE(name != nullptr);
+            ++s_Begun;
+            return s_Take;
+        },
+        []() { ++s_Ended; });
+    {
+        DEKI_PROFILE_SCOPE_C("rendering", "taken");
+        EXPECT_EQ(s_Ended, 0) << "ended when the scope closes";
+    }
+    EXPECT_EQ(s_Begun, 1);
+    EXPECT_EQ(s_Ended, 1);
+    s_Take = false;
+    {
+        DEKI_PROFILE_SCOPE_C("rendering", "refused");
+    }
+    EXPECT_EQ(s_Begun, 2);
+    EXPECT_EQ(s_Ended, 1) << "a scope not taken is not ended";
+    s_Take = true;
+
+    Deki::Profiling::SetHooks(nullptr, nullptr);
+    {
+        DEKI_PROFILE_SCOPE_C("rendering", "unhooked again");
+    }
+    EXPECT_EQ(s_Begun, 2);
 }
 
 TEST(ProfilerSources, TheClockMovesForward)

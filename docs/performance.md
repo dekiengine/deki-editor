@@ -34,6 +34,8 @@ The GPU's results come a few frames after the work, so the Timeline of the lates
 
 The Profiler measures your computer. It shows what runs and in what proportion. For what a frame costs on a device, ask the device.
 
+Mark your own code with the engine's profiling macros (`deki/profiling/Profiler.h`) and it shows up in the Timeline and the Hierarchy while the Profiler records: `DEKI_PROFILE_SCOPE_C("rendering", "Shadows")` for a section, `DEKI_PROFILE_SCOPE` for a whole function. In a game build they are nothing. The render system, its passes, deki-3d's mesh pass, the terrain and the trees are marked already.
+
 Packages can add their own lanes of work the CPU does not see: a `ProfilerSource` (`deki-editor/ProfilerSources.h`) is told when the Profiler records, and hands it spans on the Profiler's clock once a frame. deki-rendering's is the GPU lane.
 
 ## On a device

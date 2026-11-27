@@ -12,6 +12,10 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   and the frame's end marked; zoom with the wheel, pan by dragging. It is the
   Profiler's first view. The frame bars have a line for how long the GPU was
   busy, and the summary says it too. Desktop OpenGL 3.3.
+- **The engine's and packages' profiling scopes in the Profiler.** While it
+  records, `DEKI_PROFILE_SCOPE_C` and the other profiling macros are events
+  in its frame, on the frame's thread, so the Timeline shows what the render
+  system, its passes, deki-3d, the terrain and the trees spend inside it.
 - **`ProfilerSource`** (`deki-editor/ProfilerSources.h`): a package hands the
   Profiler work timed off the CPU, as spans on its clock, drawn as a lane of
   the Timeline. The Profiler's clock is now steady (`ProfilerClockUs`).

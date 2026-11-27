@@ -8,6 +8,7 @@
 #include <chrono>
 #include <atomic>
 #include <cstdint>
+#include <thread>
 
 #include <deki-editor/ProfilerSources.h>
 
@@ -99,6 +100,10 @@ public:
     void PushEvent(const char* category, const char* name);
     void PushEventIdle(const char* category, const char* name);  // An idle-time event (vsync, etc.)
     void PopEvent(uint64_t durationUs);
+    // A scope from the engine's or a package's profiling macros
+    // (deki/profiling/Profiler.h): taken only inside a frame, on the frame's
+    // thread, and not when it repeats the name of the scope it is in.
+    bool PushEngineEvent(const char* category, const char* name);
 
     const std::deque<FrameData>& GetFrameHistory() const { return m_FrameHistory; }
     void ClearHistory()
@@ -137,6 +142,8 @@ private:
     std::unique_ptr<ProfileEvent> m_CurrentFrameRoot;
     std::vector<ProfileEvent*> m_EventStack;
     std::mutex m_EventMutex;
+    bool m_InFrame = false;
+    std::thread::id m_FrameThread;
 
     // Ring of the last 300 frames (5 seconds at 60 fps).
     static constexpr size_t kMaxFrameHistory = 300;
