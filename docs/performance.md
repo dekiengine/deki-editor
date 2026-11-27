@@ -18,10 +18,11 @@ Every tool below reports in these terms.
 
 ![The Profiler](img/profiler.png)
 
-Each bar is a frame, split by colour into rendering, lifecycle, components, Play mode and the editor. The line marks the budget for your target frame rate. Click a bar to inspect that frame.
+Each bar is a frame, split by colour into rendering, lifecycle, components, Play mode and the editor. The line marks the budget for your target frame rate. Where the GPU draws the game (desktop OpenGL 3.3), a second line is how long the GPU was busy while each frame ran. Click a bar to inspect that frame.
 
 | View | What it shows |
 | --- | --- |
+| **Timeline** | The frame laid out in time: the CPU's events where they ran, a row deeper for each level, and under them what the GPU did and when. The GPU's work for a frame can run on past its end, so the view reaches as far as it does. The amber line is the budget, the blue one where the frame ended. Wheel to zoom, drag to pan, double-click to fit. |
 | **Hierarchy** | Every event in the frame, nested as it ran, with total time, self time and share of the frame |
 | **Flat** | The same events as one list, to sort by what costs most |
 | **Flame Graph** | The frame as a timeline, to see what ran inside what |
@@ -29,7 +30,11 @@ Each bar is a frame, split by colour into rendering, lifecycle, components, Play
 
 ![The Flame Graph](img/profiler-flame.png)
 
+The GPU's results come a few frames after the work, so the Timeline of the latest frame shows the newest one whose GPU work is in.
+
 The Profiler measures your computer. It shows what runs and in what proportion. For what a frame costs on a device, ask the device.
+
+Packages can add their own lanes of work the CPU does not see: a `ProfilerSource` (`deki-editor/ProfilerSources.h`) is told when the Profiler records, and hands it spans on the Profiler's clock once a frame. deki-rendering's is the GPU lane.
 
 ## On a device
 

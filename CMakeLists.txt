@@ -845,6 +845,7 @@ set(EDITOR_SOURCES
     src/panels/ProfilerPanel.cpp
     src/panels/ProfilerPanel.h
     src/panels/ProfilerPanel.FlameGraph.cpp
+    src/panels/ProfilerPanel.Timeline.cpp
     src/panels/ProfilerPanel.MemoryView.cpp
     src/panels/FrameCapturePanel.cpp
     src/panels/FrameCapturePanel.h

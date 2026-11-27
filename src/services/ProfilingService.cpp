@@ -89,6 +89,20 @@ static double SumIdleTimeMs(const ProfileEvent* event)
     return total;
 }
 
+void ProfilingService::StartRecording()
+{
+    m_IsRecording = true;
+    s_IsRecording = true;
+    SetProfilerSourcesRecording(true);
+}
+
+void ProfilingService::StopRecording()
+{
+    m_IsRecording = false;
+    s_IsRecording = false;
+    SetProfilerSourcesRecording(false);
+}
+
 void ProfilingService::BeginFrame()
 {
     if (!m_IsRecording)
@@ -96,7 +110,7 @@ void ProfilingService::BeginFrame()
         return;
     }
 
-    m_FrameStartTime = std::chrono::high_resolution_clock::now();
+    m_FrameStartTime = std::chrono::steady_clock::now();
 
     {
         std::lock_guard<std::mutex> lock(m_EventMutex);
@@ -116,7 +130,7 @@ void ProfilingService::EndFrame()
         return;
     }
 
-    auto frameEnd = std::chrono::high_resolution_clock::now();
+    auto frameEnd = std::chrono::steady_clock::now();
     double frameTimeMs = std::chrono::duration<double, std::milli>(frameEnd - m_FrameStartTime).count();
 
     {
@@ -156,6 +170,21 @@ void ProfilingService::EndFrame()
         {
             m_FrameHistory.pop_front();
         }
+
+        // The work off the CPU finished since, kept as far back as the
+        // oldest frame.
+        m_SpansIn.clear();
+        CollectProfilerSpans(m_SpansIn);
+        for (ProfilerSpan& span : m_SpansIn)
+        {
+            m_Spans.push_back(std::move(span));
+        }
+        const FrameData& oldest = m_FrameHistory.front();
+        const uint64_t keepFrom = oldest.rootEvent ? oldest.rootEvent->startTimeUs : 0;
+        while (!m_Spans.empty() && m_Spans.front().endUs < keepFrom)
+        {
+            m_Spans.pop_front();
+        }
     }
 }
 
@@ -168,7 +197,7 @@ void ProfilingService::PushEvent(const char* category, const char* name)
 
     std::lock_guard<std::mutex> lock(m_EventMutex);
 
-    auto now = std::chrono::high_resolution_clock::now();
+    auto now = std::chrono::steady_clock::now();
     uint64_t startTimeUs = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
 
     auto event = std::make_unique<ProfileEvent>(category, name, startTimeUs);
@@ -191,7 +220,7 @@ void ProfilingService::PushEventIdle(const char* category, const char* name)
 
     std::lock_guard<std::mutex> lock(m_EventMutex);
 
-    auto now = std::chrono::high_resolution_clock::now();
+    auto now = std::chrono::steady_clock::now();
     uint64_t startTimeUs = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
 
     auto event = std::make_unique<ProfileEvent>(category, name, startTimeUs);
@@ -220,7 +249,7 @@ void ProfilingService::PopEvent(uint64_t durationUs)
         ProfileEvent* event = m_EventStack.back();
         m_EventStack.pop_back();
 
-        auto now = std::chrono::high_resolution_clock::now();
+        auto now = std::chrono::steady_clock::now();
         uint64_t endTimeUs = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch()).count();
         event->durationUs = endTimeUs - event->startTimeUs;
     }
@@ -250,7 +279,7 @@ ScopedTrace::ScopedTrace(const char* category, const char* name)
         return;
     }
 
-    m_StartTime = std::chrono::high_resolution_clock::now();
+    m_StartTime = std::chrono::steady_clock::now();
     ProfilingService::Get().PushEvent(category, name);
 }
 
@@ -264,7 +293,7 @@ ScopedTrace::~ScopedTrace()
         return;
     }
 
-    auto now = std::chrono::high_resolution_clock::now();
+    auto now = std::chrono::steady_clock::now();
     uint64_t durationUs = std::chrono::duration_cast<std::chrono::microseconds>(now - m_StartTime).count();
 
     ProfilingService::Get().PopEvent(durationUs);
@@ -277,7 +306,7 @@ ScopedTraceIdle::ScopedTraceIdle(const char* category, const char* name)
     {
         return;
     }
-    m_StartTime = std::chrono::high_resolution_clock::now();
+    m_StartTime = std::chrono::steady_clock::now();
     ProfilingService::Get().PushEventIdle(category, name);
 }
 

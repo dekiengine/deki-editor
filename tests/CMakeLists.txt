@@ -58,6 +58,7 @@ set(TEST_SOURCES
     services/VectorTests.cpp
     services/PlatformCapabilityTests.cpp
     services/SceneTargetFilterTests.cpp
+    services/ProfilerSourcesTests.cpp
     services/TransformWidthTests.cpp
     services/FeatureResolverTests.cpp
     services/ComponentUsageScanTests.cpp

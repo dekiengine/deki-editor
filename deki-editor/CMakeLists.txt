@@ -23,6 +23,7 @@ set(EDITOR_DLL_SOURCES
     src/EditorToolRegistry.cpp
     src/EditorExtension.cpp
     src/SceneView.cpp
+    src/ProfilerSources.cpp
     src/EditorUI.cpp
     src/EditorTexture.cpp
     src/EditorWindow.cpp

@@ -7,6 +7,14 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **The Profiler's Timeline.** One frame laid out in time: the CPU's events
+  where they ran, and under them what the GPU did and when, with the budget
+  and the frame's end marked; zoom with the wheel, pan by dragging. It is the
+  Profiler's first view. The frame bars have a line for how long the GPU was
+  busy, and the summary says it too. Desktop OpenGL 3.3.
+- **`ProfilerSource`** (`deki-editor/ProfilerSources.h`): a package hands the
+  Profiler work timed off the CPU, as spans on its clock, drawn as a lane of
+  the Timeline. The Profiler's clock is now steady (`ProfilerClockUs`).
 - Shaders compile again the first time a project opens (`kShaderCompileVersion`
   4): the mesh head has `uTextureArray`.
 - **Package gizmos in the 3D Scene view.** The selected object's editors get

@@ -55,7 +55,7 @@ static bool EventMatchesFilter(const ProfileEvent* event, const std::string& fil
 }
 
 // A fixed colour per category for the stacked timeline bars.
-static ImU32 GetCategoryColor(const std::string& category)
+uint32_t ProfilerCategoryColor(const std::string& category)
 {
     static const std::map<std::string, ImU32> kCategoryColors = {
         { "rendering", IM_COL32(65, 150, 220, 255) },   // blue
@@ -327,6 +327,8 @@ void ProfilerPanel::RefreshDisplayBuffer()
     m_DisplayBuffer.reserve(numFrames);
 
     // The most recent 100 frames
+    const auto& spans = profiler.GetSpans();
+    const uint64_t spansIn = NewestSpanEnd(spans);
     size_t startIdx = history.size() > 100 ? history.size() - 100 : 0;
     for (size_t i = startIdx; i < history.size(); i++)
     {
@@ -335,6 +337,16 @@ void ProfilerPanel::RefreshDisplayBuffer()
         displayFrame.frameNumber = frame.frameNumber;
         displayFrame.totalTimeMs = frame.totalTimeMs;
         displayFrame.activeTimeMs = frame.totalTimeMs - frame.idleTimeMs;
+        // What the GPU did while the frame ran, once its spans are in.
+        if (frame.rootEvent && spansIn != 0)
+        {
+            const uint64_t t0 = frame.rootEvent->startTimeUs;
+            const uint64_t t1 = t0 + frame.rootEvent->durationUs;
+            if (t1 <= spansIn)
+            {
+                displayFrame.gpuMs = SpanBusyMs(spans, "GPU", t0, t1);
+            }
+        }
 
         if (frame.rootEvent)
         {
@@ -398,8 +410,23 @@ void ProfilerPanel::Draw()
             const int frameIdx = m_SelectedFrame >= 0 && m_SelectedFrame < static_cast<int>(m_DisplayBuffer.size())
                                      ? m_SelectedFrame
                                      : static_cast<int>(m_DisplayBuffer.size()) - 1;
-            const uint64_t targetFrameNumber =
+            uint64_t targetFrameNumber =
                 (m_SelectedFrame < 0) ? m_CurrentFrameNumber : m_DisplayBuffer[frameIdx].frameNumber;
+            // The timeline of the latest frame: the newest whose GPU work is
+            // in, as it comes a few frames after.
+            const uint64_t spansIn = NewestSpanEnd(profiler.GetSpans());
+            if (m_SelectedFrame < 0 && m_ViewMode == ProfilerViewMode::Timeline && spansIn != 0)
+            {
+                for (auto it = history.rbegin(); it != history.rend(); ++it)
+                {
+                    if (it->frameNumber <= m_CurrentFrameNumber && it->rootEvent &&
+                        it->rootEvent->startTimeUs + it->rootEvent->durationUs <= spansIn)
+                    {
+                        targetFrameNumber = it->frameNumber;
+                        break;
+                    }
+                }
+            }
             const FrameData* displayFrame = nullptr;
             for (auto it = history.rbegin(); it != history.rend(); ++it)  // newest first
             {
@@ -433,6 +460,14 @@ void ProfilerPanel::Draw()
                 ImGui::TextColored(timeCol, "%.2f ms", activeTimeMs);
                 ImGui::SameLine(0.0f, m_App->Dpi(10.0f));
                 ImGui::TextColored(DekiEditor::Palette::Dim, "%.0f fps", fps);
+                if (frame.rootEvent && spansIn != 0 &&
+                    frame.rootEvent->startTimeUs + frame.rootEvent->durationUs <= spansIn)
+                {
+                    const uint64_t t0 = frame.rootEvent->startTimeUs;
+                    ImGui::SameLine(0.0f, m_App->Dpi(20.0f));
+                    ImGui::TextColored(DekiEditor::Palette::Dim, Tr("GPU busy %.2f ms"),
+                                       SpanBusyMs(profiler.GetSpans(), "GPU", t0, t0 + frame.rootEvent->durationUs));
+                }
                 if (frame.idleTimeMs > 0.1)
                 {
                     ImGui::SameLine(0.0f, m_App->Dpi(10.0f));
@@ -444,6 +479,10 @@ void ProfilerPanel::Draw()
                 // View switch, in the Asset Browser's tab-link style
                 auto& ui = EditorUI::Get();
                 ui.BeginTabLinks();
+                if (ui.TabLink(Tr("Timeline"), m_ViewMode == ProfilerViewMode::Timeline))
+                {
+                    m_ViewMode = ProfilerViewMode::Timeline;
+                }
                 if (ui.TabLink(Tr("Hierarchy"), m_ViewMode == ProfilerViewMode::Hierarchy))
                 {
                     m_ViewMode = ProfilerViewMode::Hierarchy;
@@ -488,6 +527,7 @@ void ProfilerPanel::Draw()
                     {
                         switch (m_ViewMode)
                         {
+                            case ProfilerViewMode::Timeline: DrawTimeline(frame, frameBudgetMs); break;
                             case ProfilerViewMode::Hierarchy:
                                 DrawHierarchyView(frame.rootEvent.get(), activeTimeMs);
                                 break;
@@ -649,7 +689,7 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
                 const float h = std::min(static_cast<float>(timeMs / maxMs) * chartH, yOffset - chartMin.y);
                 if (h > 0.5f)
                 {
-                    dl->AddRectFilled(ImVec2(x0, yOffset - h), ImVec2(x1, yOffset), GetCategoryColor(category));
+                    dl->AddRectFilled(ImVec2(x0, yOffset - h), ImVec2(x1, yOffset), ProfilerCategoryColor(category));
                     yOffset -= h;
                 }
             }
@@ -659,6 +699,29 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
         {
             const float top = yFor(frame.activeTimeMs);
             dl->AddRectFilled(ImVec2(x0, top), ImVec2(x1, top + m_App->Dpi(2.0f)), over);
+        }
+    }
+
+    // The GPU's busy time, a line over the bars, broken where it is not in.
+    bool anyGpu = false;
+    const ImU32 gpuCol = IM_COL32(80, 210, 200, 255);
+    for (int i = 0; i < count; ++i)
+    {
+        const auto& frame = m_DisplayBuffer[i];
+        if (frame.gpuMs < 0.0)
+        {
+            continue;
+        }
+        anyGpu = true;
+        const ImVec2 p(chartMin.x + (firstSlot + i + 0.5f) * slotW, yFor(frame.gpuMs));
+        if (i > 0 && m_DisplayBuffer[i - 1].gpuMs >= 0.0)
+        {
+            const ImVec2 q(chartMin.x + (firstSlot + i - 0.5f) * slotW, yFor(m_DisplayBuffer[i - 1].gpuMs));
+            dl->AddLine(q, p, gpuCol, m_App->Dpi(1.5f));
+        }
+        else
+        {
+            dl->AddCircleFilled(p, m_App->Dpi(1.5f), gpuCol);
         }
     }
 
@@ -672,10 +735,14 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
     if (hovered >= 0 && hovered < count)
     {
         const auto& f = m_DisplayBuffer[hovered];
-        char tip[96];
-        std::snprintf(tip, sizeof(tip), Tr("Frame #%llu\n%.2f ms  (%.0f fps)"),
-                      static_cast<unsigned long long>(f.frameNumber), f.activeTimeMs,
-                      f.activeTimeMs > 0 ? 1000.0 / f.activeTimeMs : 0.0);
+        char tip[160];
+        int at = std::snprintf(tip, sizeof(tip), Tr("Frame #%llu\n%.2f ms  (%.0f fps)"),
+                               static_cast<unsigned long long>(f.frameNumber), f.activeTimeMs,
+                               f.activeTimeMs > 0 ? 1000.0 / f.activeTimeMs : 0.0);
+        if (f.gpuMs >= 0.0 && at > 0 && at < static_cast<int>(sizeof(tip)))
+        {
+            std::snprintf(tip + at, sizeof(tip) - at, Tr("\nGPU busy %.2f ms"), f.gpuMs);
+        }
         DekiEditor::Tooltip("%s", tip);
     }
 
@@ -692,10 +759,20 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
         }
         const ImVec2 p = ImGui::GetCursorScreenPos();
         const float y = p.y + (ImGui::GetTextLineHeight() - swatch) * 0.5f;
-        dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + swatch, y + swatch), GetCategoryColor(categories[c]), 2.0f);
+        dl->AddRectFilled(ImVec2(p.x, y), ImVec2(p.x + swatch, y + swatch), ProfilerCategoryColor(categories[c]), 2.0f);
         ImGui::Dummy(ImVec2(swatch, ImGui::GetTextLineHeight()));
         ImGui::SameLine(0.0f, m_App->Dpi(6.0f));
         ImGui::TextColored(DekiEditor::Palette::Dim, "%s", Tr(categories[c]));
+    }
+    if (anyGpu)
+    {
+        ImGui::SameLine(0.0f, m_App->Dpi(14.0f));
+        const ImVec2 p = ImGui::GetCursorScreenPos();
+        const float y = p.y + ImGui::GetTextLineHeight() * 0.5f;
+        dl->AddLine(ImVec2(p.x, y), ImVec2(p.x + swatch * 1.6f, y), gpuCol, m_App->Dpi(2.0f));
+        ImGui::Dummy(ImVec2(swatch * 1.6f, ImGui::GetTextLineHeight()));
+        ImGui::SameLine(0.0f, m_App->Dpi(6.0f));
+        ImGui::TextColored(DekiEditor::Palette::Dim, "%s", Tr("GPU busy"));
     }
     ImGui::Unindent(pad);
     ImGui::Dummy(ImVec2(0.0f, m_App->Dpi(8.0f)));

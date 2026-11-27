@@ -9,6 +9,8 @@
 #include <atomic>
 #include <cstdint>
 
+#include <deki-editor/ProfilerSources.h>
+
 namespace DekiEditor
 {
 
@@ -78,16 +80,9 @@ public:
     void Initialize();
     void Shutdown();
 
-    void StartRecording()
-    {
-        m_IsRecording = true;
-        s_IsRecording = true;
-    }
-    void StopRecording()
-    {
-        m_IsRecording = false;
-        s_IsRecording = false;
-    }
+    // Also turns the sources of work off the CPU (ProfilerSources.h) on and off.
+    void StartRecording();
+    void StopRecording();
     bool IsRecording() const { return m_IsRecording; }
 
     // Deep profiling: the /Gh /GH function hooks.
@@ -106,7 +101,15 @@ public:
     void PopEvent(uint64_t durationUs);
 
     const std::deque<FrameData>& GetFrameHistory() const { return m_FrameHistory; }
-    void ClearHistory() { m_FrameHistory.clear(); }
+    void ClearHistory()
+    {
+        m_FrameHistory.clear();
+        m_Spans.clear();
+    }
+    // Work timed off the CPU (a GPU's stages), oldest first, on the frames'
+    // clock: as far back as the oldest frame kept. Spans come in a few frames
+    // after the work, so the newest frames may not have theirs yet.
+    const std::deque<ProfilerSpan>& GetSpans() const { return m_Spans; }
     const FrameData* GetFrame(size_t index) const;
 
     // Function name for an address, for deep profiling.
@@ -128,7 +131,7 @@ private:
     bool m_IsRecording = false;
 
     uint64_t m_FrameCounter = 0;
-    std::chrono::high_resolution_clock::time_point m_FrameStartTime;
+    std::chrono::steady_clock::time_point m_FrameStartTime;
 
     // The call tree being built for this frame.
     std::unique_ptr<ProfileEvent> m_CurrentFrameRoot;
@@ -139,6 +142,8 @@ private:
     static constexpr size_t kMaxFrameHistory = 300;
     std::deque<FrameData> m_FrameHistory;
     mutable std::mutex m_FrameHistoryMutex;
+    std::deque<ProfilerSpan> m_Spans;
+    std::vector<ProfilerSpan> m_SpansIn;  // reused each frame
 
     // Resolved function names for deep profiling.
     struct SymbolEntry
@@ -173,7 +178,7 @@ private:
     // decision, not read the flag again, or a recording toggled mid-scope
     // unbalances the event stack.
     bool m_Active;
-    std::chrono::high_resolution_clock::time_point m_StartTime;
+    std::chrono::steady_clock::time_point m_StartTime;
 };
 
 // Records an idle-time event (vsync wait, sleep, etc.) for the scope; left out of the frame budget.
@@ -185,7 +190,7 @@ public:
 
 private:
     bool m_Active;
-    std::chrono::high_resolution_clock::time_point m_StartTime;
+    std::chrono::steady_clock::time_point m_StartTime;
 };
 
 #define PROFILE_SCOPE(category, name) DekiEditor::ScopedTrace _trace_##__LINE__(category, name)
