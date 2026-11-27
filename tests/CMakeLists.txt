@@ -529,6 +529,7 @@ set(DEKI_3D_TEST_SOURCES Raster3D.cpp Mesh3DBackend.cpp MeshAsset.cpp editor/Obj
     editor/ModelSettings.cpp editor/ModelInspector.cpp
     GLMesh3DBackend.cpp editor/MeshShaderUse.cpp editor/Mesh3DSettingsMigration.cpp
     ../deki-rendering/GLApi.cpp ../deki-rendering/GLPresenter.cpp ../deki-rendering/GLBlitSink.cpp
+    ../deki-rendering/GLGpuTimer.cpp
     ../deki-rendering/ScreenEffect.cpp ../deki-rendering/ShaderAsset.cpp ../deki-rendering/QuadBlit.cpp
     ../deki-rendering/WholeScaleRows.cpp
     ../deki-rendering/RenderProfiler.cpp ../deki-rendering/editor/ShaderUses.cpp

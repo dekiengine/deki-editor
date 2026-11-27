@@ -99,6 +99,8 @@ Internal and external RAM in use, the peaks, the free space and the lowest it ha
 
 **Tools → Rendering → Render Profiler** shows the same rows per object as a table: for the Play view, refreshed every second, or for a device on a serial port, measured for 3 seconds. Sort by any column; filter by object or type.
 
+Above the table, for the Play view, is what the GPU spends on each stage of a frame: the 2D, the 3D meshes and shadow maps, reading meshes back, showing the frame. A Linux handheld that draws on its GPU writes the same stages in its profile report. On a tiled GPU (most handhelds and phones) a target's pixels are drawn when the GPU moves on to the next target, so the stages say which target the time went to, not which draw.
+
 ## Memory panel
 
 **View → Memory** shows the same figures without the serial lines.
