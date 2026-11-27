@@ -7,6 +7,8 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- Shaders compile again the first time a project opens (`kShaderCompileVersion`
+  4): the mesh head has `uTextureArray`.
 - **Package gizmos in the 3D Scene view.** The selected object's editors get
   OnDrawGizmosSelected over the 3D picture too, and SceneView tells them where
   the view is: `Is3D()`, `MouseRay()` and `WorldToScreen()`. A gizmo that
