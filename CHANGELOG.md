@@ -22,6 +22,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   Manager's switch does.
 
 ### Changed
+- Compiled shaders take `min`, `max` and `clamp` as GLSL has them, without
+  the checks that pick the number when one side is not a number. Every
+  shader ran them on every pixel: the Terrain package's ground on an
+  Anbernic RG40XX H went from 26 to 24 ms a frame. Shaders compile again by
+  themselves the first time a project opens.
 - The new Deki logo replaces the pixel cat: the app icon, the window's icon on
   Linux and macOS, the mark in the title bar and the docs' header are the new
   Deki icon, and Help > About shows the editor logo.

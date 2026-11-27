@@ -33,6 +33,10 @@ constexpr int kDekiCacheVersion = 9;  // 9: Detail keeps seams again (8 collapse
 // rebuilt, and nothing else is. 2: a sprite frame is written as its sheet.
 constexpr int kSceneCompileVersion = 2;
 
+// Bump when the shader compiler (ShaderCompiler.h) makes different code for
+// the same source, so every project compiles its shaders again.
+constexpr int kShaderCompileVersion = 2;  // 2: min, max and clamp without NaN checks
+
 class AssetPipeline;
 
 /// Everything a cache handler needs to write the cache files for one asset.

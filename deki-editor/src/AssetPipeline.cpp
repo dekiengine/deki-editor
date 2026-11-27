@@ -939,6 +939,10 @@ std::string AssetPipeline::MakeCacheStamp(const std::string& absolutePath) const
     {
         stamp += "|s" + std::to_string(kSceneCompileVersion) + "|r" + ComponentRegistryFingerprint();
     }
+    if (ext == ".shader")
+    {
+        stamp += "|c" + std::to_string(kShaderCompileVersion);
+    }
     return stamp;
 }
 

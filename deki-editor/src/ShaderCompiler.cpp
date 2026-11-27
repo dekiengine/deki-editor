@@ -268,6 +268,10 @@ std::string ToGlsl(const std::vector<uint32_t>& spirv, ShaderStage stage, bool e
     // so a value passed between the stages keeps its precision.
     options.fragment.default_float_precision = spirv_cross::CompilerGLSL::Options::Highp;
     options.fragment.default_int_precision = spirv_cross::CompilerGLSL::Options::Highp;
+    // min, max and clamp as GLSL has them, without the checks that pick the
+    // number when one side is not one (HLSL's): every shader takes them on
+    // every pixel, and a small GPU spends a good part of a pixel on them.
+    options.relax_nan_checks = true;
     glsl.set_common_options(options);
 
     const spirv_cross::ShaderResources resources = glsl.get_shader_resources();
