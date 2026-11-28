@@ -63,6 +63,12 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## 0.40.1 - 2026-11-15
 
 ### Fixed
+- **The 3D Scene view no longer shakes while the right button is held.**
+  Holding it still turned the view by rounding each frame and counted as
+  moving, so the picture was drawn small; and the size drawn while moving
+  followed each frame's timing, so the stretched picture changed size from
+  frame to frame. The view now turns only when the mouse moves, counts as
+  moving only when it changed, and steps between a few sizes.
 - **The macOS editor no longer crashes now and then as it starts.** Every
   command the editor ran set the build's job count in the editor's own
   environment, and the check for build tools runs commands while SDL starts,

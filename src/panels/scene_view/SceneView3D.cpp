@@ -278,13 +278,22 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
     const ImGuiIO& io = ImGui::GetIO();
     // A little after the last movement too: wheel notches come a few frames
     // apart, and each would otherwise bring a full-size render between them.
+    // Moving is the view changing, not a button held: with the mouse still,
+    // the picture stays sharp.
     const double clock = ImGui::GetTime();
-    if (m_Orbiting || m_Looking || m_Panning || io.MouseWheel != 0.0f || m_DragHandle != Handle::None)
+    const bool viewChanged = m_HasShown && (m_Target.x != m_Shown.target.x || m_Target.y != m_Shown.target.y ||
+                                            m_Target.z != m_Shown.target.z || m_Yaw != m_Shown.yaw ||
+                                            m_Pitch != m_Shown.pitch || m_Distance != m_Shown.distance);
+    if (viewChanged || io.MouseWheel != 0.0f || m_DragHandle != Handle::None)
     {
         m_LastMoved = clock;
     }
     const bool moving = clock - m_LastMoved < 0.15;
-    const float scale = moving ? m_MovingScale : 1.0f;
+    // Each step a little under the last; a size learnt anew each frame
+    // followed the timing's noise, and the stretched picture shook.
+    constexpr float kMovingScales[] = { 1.0f, 0.8f, 0.64f, 0.5f, 0.4f, 0.32f, 0.25f, 0.2f };
+    constexpr int kMovingSteps = static_cast<int>(sizeof(kMovingScales) / sizeof(kMovingScales[0]));
+    const float scale = moving ? kMovingScales[m_MovingStep] : 1.0f;
     int width = std::max(2, static_cast<int>(size.x * scale)) & ~1;
     int height = std::max(2, static_cast<int>(size.y * scale)) & ~1;
     const uint64_t generation = CommandHistory::Instance().GetGeneration();
@@ -329,10 +338,27 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
         const float ms = std::chrono::duration<float, std::milli>(std::chrono::steady_clock::now() - start).count();
         if (moving && ms > 0.0f)
         {
-            // The cost goes with the pixels, the square of the scale: aim the
-            // next moving frame at the budget, never sharper than full size.
+            // The cost goes with the pixels, the square of the scale. Down
+            // as many steps as the budget needs, up one only when it would
+            // fit with room: the gap between keeps the size where it is.
             constexpr float kMovingBudgetMs = 10.0f;
-            m_MovingScale = std::clamp(m_MovingScale * std::sqrt(kMovingBudgetMs / ms), 0.2f, 1.0f);
+            const auto cost = [&](int from, int to)
+            {
+                const float r = kMovingScales[to] / kMovingScales[from];
+                return r * r;
+            };
+            const int was = m_MovingStep;
+            float expected = ms;
+            while (expected > kMovingBudgetMs * 1.25f && m_MovingStep + 1 < kMovingSteps)
+            {
+                expected *= cost(m_MovingStep, m_MovingStep + 1);
+                ++m_MovingStep;
+            }
+            if (m_MovingStep == was && m_MovingStep > 0 &&
+                ms * cost(m_MovingStep, m_MovingStep - 1) < kMovingBudgetMs * 0.8f)
+            {
+                --m_MovingStep;
+            }
         }
         m_Shown = now;
         m_HasShown = true;
@@ -434,11 +460,17 @@ void SceneView3D::HandleNavigation(bool hovered, const ImVec2& mouse)
     }
     else if (m_Looking)
     {
-        // Round the eye: the eye stays and the point looked at swings.
-        const Vector3 eye = Eye();
-        m_Yaw -= d.x * turn;
-        m_Pitch = std::clamp(m_Pitch - d.y * turn, kMinPitch, kMaxPitch);
-        m_Target = eye + Forward() * m_Distance;
+        // Round the eye: the eye stays and the point looked at swings. Only
+        // when the mouse moved: going back and forth through the eye rounds
+        // the point a little each time, and the view shook with the button
+        // held still.
+        if (d.x != 0.0f || d.y != 0.0f)
+        {
+            const Vector3 eye = Eye();
+            m_Yaw -= d.x * turn;
+            m_Pitch = std::clamp(m_Pitch - d.y * turn, kMinPitch, kMaxPitch);
+            m_Target = eye + Forward() * m_Distance;
+        }
 
         // And fly: the keys move eye and point together.
         const float speed = m_Distance * io.DeltaTime * (io.KeyShift ? 3.0f : 1.0f);
