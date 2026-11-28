@@ -7,6 +7,8 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **Frame Debugger** (deki-rendering, Tools > Rendering): a frame of the Play
+  view taken apart step by step, documented in docs/performance.md.
 - **The Profiler's Timeline.** One frame laid out in time: the CPU's events
   where they ran, and under them what the GPU did and when, with the budget
   and the frame's end marked; zoom with the wheel, pan by dragging. It is the

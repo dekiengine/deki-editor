@@ -102,6 +102,14 @@ Send `DEKI:PROFILE:OFF` when you are done. The profiler stays on, timing every d
 
 Internal and external RAM in use, the peaks, the free space and the lowest it has been since boot, followed by every place that allocated, with bytes and blocks.
 
+## Frame Debugger
+
+**Tools → Frame Debugger** takes one frame of the Play view apart. Press **Take a frame** while the game runs: the next frame is drawn whole, step by step, and each step is listed in the order it drew, with the object it drew for.
+
+Choose a step, or step with the arrow keys, the slider or **Previous** and **Next**, to see the picture as it was right after it. What the step changed is outlined. A step that drew into a picture of its own first, such as deki-3d's meshes into the **3D** picture, is shown in that picture, with what is clear as a checkerboard; the step that lays it over the frame comes later. Under the picture: what drew, into what, what it changed, and what it was given, such as a mesh's triangles, draw calls and size on the screen.
+
+Steps that changed nothing are left out. A frame stops taking steps after 4096 of them.
+
 ## Render Profiler
 
 **Tools → Rendering → Render Profiler** shows the same rows per object as a table: for the Play view, refreshed every second, or for a device on a serial port, measured for 3 seconds. Sort by any column; filter by object or type.
