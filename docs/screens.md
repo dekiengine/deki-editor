@@ -92,9 +92,17 @@ does:
   of that shape that fits the panel.
 - **A resolution**: any platform's screen, or a custom width and height.
 
-Next to it is the screen's pixel format. Play runs at that size and format.
-The size can change while playing, as if the device's screen changed; the
-format is fixed until Stop. The camera's gizmo in the scene view outlines what that screen sees; with
+Next to it is the screen's pixel format. Play runs at that size and format,
+and the Scene view draws in it too, so both show what that screen can (a dark
+gradient bands in RGB565 in both). The Scene view's toolbar has the same
+picker; a choice in either is the choice for both. The size can change while
+playing, as if the device's screen changed; the format is fixed until Stop.
+
+The picker also has e-ink panels: **black and white**, **4 greys**, **16 greys**
+and **black, white and red**. The views draw in full colour and show the
+picture in the panel's inks, ordered-dithered so gradients keep their shape;
+red is kept for what is clearly red. It is a preview of the look only: the game
+still draws in colour. The camera's gizmo in the scene view outlines what that screen sees; with
 no camera, the scene view draws the screen around the origin. The Play view
 remembers the choice per project.
 

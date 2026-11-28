@@ -1,6 +1,8 @@
 #include "SceneToolbar.h"
 #include "../../EditorApp.h"
 #include "../../core/Project.h"
+#include "PreviewLook.h"
+#include <deki-editor/SceneView.h>
 #include <deki-editor/EditorTheme.h>
 #include <deki-editor/Localization.h>
 #include <deki-editor/Motion.h>
@@ -172,6 +174,37 @@ void SceneToolbar::Draw(float& zoom, float& panOffsetX, float& panOffsetY, bool&
                 zoom = 1.0f;
                 needsCentering = true;
             });
+
+    // The previewed screen's format, or an e-ink panel's look: the same choice
+    // as the Play view's picker, for both views. Play renders in it, so it is
+    // locked while playing.
+    {
+        SceneView& view = SceneView::Get();
+        Deki::ColorFormat format = view.GetPreviewFormat();
+        SceneView::PreviewLook look = view.GetPreviewLook();
+        const char* label = PreviewFormatLabel(format, look);
+        const float width = SchematicToolbarComboWidth(label);
+        ImGui::SetCursorScreenPos(ImVec2(cursorX, rowMin.y));
+        ImGui::SetNextItemWidth(width);
+        ImGui::BeginDisabled(!m_App->IsStopped());
+        const bool open = SchematicBeginToolbarCombo("##sceneformat", label, rowH);
+        if (!open && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        {
+            DekiEditor::Tooltip("%s", Tr("Pixel format of the previewed screen, for the Scene and Play views"));
+        }
+        if (open)
+        {
+            if (PreviewFormatItems(format, look))
+            {
+                view.SetPreviewFormat(format);
+                view.SetPreviewLook(look);
+            }
+            SchematicEndToolbarCombo();
+        }
+        ImGui::EndDisabled();
+        cursorX += width;
+        drawDivider(cursorX);
+    }
 
     m_CellsRightX = cursorX;
 

@@ -96,9 +96,24 @@ public:
     /// Height in pixels of the previewed screen (see GetPreviewWidth).
     int GetPreviewHeight() const { return m_PreviewHeight > 0 ? m_PreviewHeight : 240; }
 
-    /// Pixel format of the previewed screen; play mode renders in it.
+    /// Pixel format of the previewed screen. Play mode renders in it, and the
+    /// Scene view, so both show what that screen can.
     Deki::ColorFormat GetPreviewFormat() const { return m_PreviewFormat; }
     void SetPreviewFormat(Deki::ColorFormat format) { m_PreviewFormat = format; }
+
+    /// How the previewed screen shows a picture: in colour, or as an e-ink
+    /// panel does, its few inks ordered-dithered. The views draw in colour and
+    /// show it this way; nothing in the game changes.
+    enum class PreviewLook : uint8_t
+    {
+        Colour = 0,
+        EinkMono = 1,    // black and white
+        EinkGrey4 = 2,   // 4 greys
+        EinkGrey16 = 3,  // 16 greys
+        EinkRed = 4,     // black, white and red
+    };
+    PreviewLook GetPreviewLook() const { return m_PreviewLook; }
+    void SetPreviewLook(PreviewLook look) { m_PreviewLook = look; }
 
     /// Previews a screen of this size. The Play view calls it every frame.
     void SetPreviewSize(int width, int height)
@@ -222,6 +237,8 @@ private:
     float m_CanvasY = 0.0f;
     float m_CanvasWidth = 0.0f;
     float m_CanvasHeight = 0.0f;
+
+    PreviewLook m_PreviewLook = PreviewLook::Colour;
 };
 
 }  // namespace DekiEditor

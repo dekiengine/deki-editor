@@ -1172,20 +1172,20 @@ void SceneViewPanel::DrawSceneCanvas()
     // baked in the background, a re-imported texture), which moves the
     // AssetManager epoch.
     const uint64_t assetEpoch = Deki::AssetManager::Get()->GetEpoch();
-    const bool contentChanged = !m_EditRenderHasRendered || m_LastEditRenderedScene != scene ||
-                                m_LastEditRenderClearR != clearR || m_LastEditRenderClearG != clearG ||
-                                m_LastEditRenderClearB != clearB || m_LastEditRenderGeneration != curGen ||
-                                m_LastEditRenderAssetEpoch != assetEpoch || m_IsDragging ||
-                                m_Gizmos->IsDraggingResize()
-                                // Inspector live edits change objects every frame without a
-                                // command, so the generation stays put; re-render while one is
-                                // active to keep the buffer in step with the gizmos.
-                                || InspectorPanel::IsAnyLiveEditing()
-                                // The running game moves objects every tick without touching the
-                                // generation counter.
-                                || playing
-                                // A shader that reads the time moves the picture by itself.
-                                || m_LastEditRenderTimeDriven;
+    const bool contentChanged =
+        !m_EditRenderHasRendered || m_EditModeRenderer->PreviewChanged() || m_LastEditRenderedScene != scene ||
+        m_LastEditRenderClearR != clearR || m_LastEditRenderClearG != clearG || m_LastEditRenderClearB != clearB ||
+        m_LastEditRenderGeneration != curGen || m_LastEditRenderAssetEpoch != assetEpoch || m_IsDragging ||
+        m_Gizmos->IsDraggingResize()
+        // Inspector live edits change objects every frame without a
+        // command, so the generation stays put; re-render while one is
+        // active to keep the buffer in step with the gizmos.
+        || InspectorPanel::IsAnyLiveEditing()
+        // The running game moves objects every tick without touching the
+        // generation counter.
+        || playing
+        // A shader that reads the time moves the picture by itself.
+        || m_LastEditRenderTimeDriven;
     const bool bufferResized = !m_EditModeRenderer->IsInitialized() || m_EditModeRenderer->GetWidth() != renderWidth ||
                                m_EditModeRenderer->GetHeight() != renderHeight;
     const bool viewChanged = bufferResized || m_LastEditRenderCamX != camRenderX || m_LastEditRenderCamY != camRenderY;

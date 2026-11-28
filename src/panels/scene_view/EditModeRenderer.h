@@ -1,5 +1,8 @@
 #pragma once
 
+#include <deki-editor/SceneView.h>
+#include <deki/Engine.h>
+
 #include <cstddef>
 #include <cstdint>
 #include <vector>
@@ -77,6 +80,10 @@ public:
 
     bool IsInitialized() const { return m_Initialized; }
 
+    /// Whether the views' format or look (SceneView) changed since the last
+    /// render: the picture is then out of date.
+    bool PreviewChanged() const;
+
 private:
     // Converts the RGB565 buffer to RGBA and uploads it to the GPU.
     void PresentToGPU(float displayScale);
@@ -88,7 +95,7 @@ private:
     // Fills the render buffer with one colour.
     void ClearBuffer(uint8_t r, uint8_t g, uint8_t b);
 
-    uint8_t* m_RenderBuffer = nullptr;  // RGB565 buffer
+    uint8_t* m_RenderBuffer = nullptr;  // in m_Format
     size_t m_Capacity = 0;              // bytes allocated for it (kept across resizes)
     static constexpr int kTextureRing = 3;
     uint32_t m_Textures[kTextureRing] = {};  // EditorTextures (only [0] unless streaming)
@@ -100,7 +107,11 @@ private:
     int m_Height = 0;
     int m_TexWidth = 0;  // picture size in the texture (== buffer unless shrunk)
     int m_TexHeight = 0;
-    std::vector<uint16_t> m_Shrunk;  // screen-size copy for a zoomed-out upload
+    std::vector<uint16_t> m_Shrunk;  // screen-size copy for a zoomed-out upload (RGB565 in colour)
+    std::vector<uint32_t> m_Row;     // a buffer row as RGBA8
+    // What the last render drew in and showed as (SceneView's preview).
+    Deki::ColorFormat m_Format = Deki::ColorFormat::RGB565;
+    SceneView::PreviewLook m_Look = SceneView::PreviewLook::Colour;
     std::vector<uint32_t> m_Rgba;    // streaming: the picture as RGBA8, edge repeated
     std::vector<int> m_ShrinkCols;   // buffer column / row each screen pixel samples
     std::vector<int> m_ShrinkRows;

@@ -7,6 +7,13 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **One pixel format for the Scene and Play views.** The Scene view draws in
+  the previewed screen's format, as Play does, so banding and colour loss show
+  while editing; it was always RGB565. Its toolbar has the same picker as the
+  Play view's, and a choice in either is the choice for both, kept per project.
+- **E-ink previews** in that picker: black and white, 4 greys, 16 greys, and
+  black, white and red. The views show the picture in the panel's inks,
+  ordered-dithered; the game still draws in colour.
 - **Frame Debugger** (deki-rendering, Tools > Rendering): a frame of the Play
   view taken apart step by step, documented in docs/performance.md.
 - **The Profiler's Timeline.** One frame laid out in time: the CPU's events

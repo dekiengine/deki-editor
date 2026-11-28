@@ -3,7 +3,9 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cstdlib>
 #include <set>
+#include <string>
 #include <vector>
 #include "../PanelMaximize.h"
 #include <deki-editor/EditorTheme.h>
@@ -19,6 +21,7 @@
 #include <deki-editor/build/PlatformConfig.h>
 #include <deki-editor/TextureFormatResolve.h>
 #include "scene_view/EditModeRenderer.h"
+#include "scene_view/PreviewLook.h"
 #include "services/FrameCaptureService.h"
 #include "services/TouchInput.h"
 #include "InspectorPanel.h"
@@ -513,12 +516,12 @@ void PlayViewPanel::Draw()
                 cam->GetClearColor(clearR, clearG, clearB);
                 const uint64_t generation = CommandHistory::Instance().GetGeneration();
                 const uint64_t assetEpoch = Deki::AssetManager::Get()->GetEpoch();
-                const bool renderNeeded = m_PreviewStale || m_PreviewScene != scene || m_PreviewCamera != cam ||
-                                          m_PreviewGeneration != generation || m_PreviewAssetEpoch != assetEpoch ||
-                                          m_PreviewClear[0] != clearR || m_PreviewClear[1] != clearG ||
-                                          m_PreviewClear[2] != clearB ||
-                                          // Live edits change objects without a command (see SceneViewPanel).
-                                          InspectorPanel::IsAnyLiveEditing() || SceneViewPanel::IsEditingObjects();
+                const bool renderNeeded =
+                    m_PreviewStale || m_PreviewRenderer->PreviewChanged() || m_PreviewScene != scene ||
+                    m_PreviewCamera != cam || m_PreviewGeneration != generation || m_PreviewAssetEpoch != assetEpoch ||
+                    m_PreviewClear[0] != clearR || m_PreviewClear[1] != clearG || m_PreviewClear[2] != clearB ||
+                    // Live edits change objects without a command (see SceneViewPanel).
+                    InspectorPanel::IsAnyLiveEditing() || SceneViewPanel::IsEditingObjects();
                 if (renderNeeded)
                 {
                     // Anchors for this camera and size. The editor placed them
@@ -823,6 +826,7 @@ void PlayViewPanel::SelectPreview(const std::string& id)
         return;
     }
     m_PreviewFormat = Deki::ColorFormat::ARGB8888;
+    m_PreviewLook = SceneView::PreviewLook::Colour;
     if (const PlatformConfig* platform = PlatformRegistry::Instance().GetPlatform(m_PreviewId))
     {
         Deki::ColorFormat f;
@@ -852,6 +856,10 @@ void PlayViewPanel::LoadPreview(const std::string& projectPath)
     {
         m_PreviewFormat = format;
     }
+    const int look = std::atoi(EditorSettings::GetString("playView.look:" + projectPath, "0").c_str());
+    m_PreviewLook = look >= 0 && look <= static_cast<int>(SceneView::PreviewLook::EinkRed)
+                        ? static_cast<SceneView::PreviewLook>(look)
+                        : SceneView::PreviewLook::Colour;
 }
 
 void PlayViewPanel::SavePreview() const
@@ -862,6 +870,7 @@ void PlayViewPanel::SavePreview() const
     }
     EditorSettings::SetString("playView.screen:" + m_PreviewProject, m_PreviewId);
     EditorSettings::SetString("playView.format:" + m_PreviewProject, ColorFormatName(m_PreviewFormat));
+    EditorSettings::SetString("playView.look:" + m_PreviewProject, std::to_string(static_cast<int>(m_PreviewLook)));
 }
 
 float PlayViewPanel::PreviewDiagonalInches() const
@@ -884,7 +893,21 @@ float PlayViewPanel::PreviewDiagonalInches() const
 
 void PlayViewPanel::ApplyPreviewSize()
 {
-    SceneView::Get().SetPreviewFormat(m_PreviewFormat);
+    // One format for both views: one picked in the Scene view's toolbar is
+    // taken up here, and kept with the project.
+    SceneView& view = SceneView::Get();
+    if (m_PreviewPushed && m_App->IsStopped() &&
+        (view.GetPreviewFormat() != m_PushedFormat || view.GetPreviewLook() != m_PushedLook))
+    {
+        m_PreviewFormat = view.GetPreviewFormat();
+        m_PreviewLook = view.GetPreviewLook();
+        SavePreview();
+    }
+    view.SetPreviewFormat(m_PreviewFormat);
+    view.SetPreviewLook(m_PreviewLook);
+    m_PushedFormat = m_PreviewFormat;
+    m_PushedLook = m_PreviewLook;
+    m_PreviewPushed = true;
     // What a device build reads from its project_data.bin, so a layout that
     // fits a small screen does so here too.
     Deki::Engine::GetInstance().SetScreenDiagonalInches(PreviewDiagonalInches());
@@ -1124,13 +1147,14 @@ void PlayViewPanel::DrawAddScreenDialog()
     EndSchematicModal();
 }
 
-// The previewed screen's pixel format, in a toolbar dropdown next to its size.
-// Picking a size selects that screen's format; this overrides it. Play renders
-// in it, so it is locked while playing.
+// The previewed screen's pixel format, in a toolbar dropdown next to its size,
+// or an e-ink panel's look. Picking a size selects that screen's format; this
+// overrides it. Both views draw in it (the Scene view's toolbar has the same
+// picker); Play renders in it, so it is locked while playing.
 void PlayViewPanel::DrawFormatPicker(float& cursorX, const ImVec2& rowMin, float rowH, float dpi)
 {
     (void)dpi;
-    const char* preview = ColorFormatName(m_PreviewFormat);
+    const char* preview = PreviewFormatLabel(m_PreviewFormat, m_PreviewLook);
     const bool locked = !m_App->IsStopped();
     ImGui::SetCursorScreenPos(ImVec2(cursorX, rowMin.y));
     const float width = SchematicToolbarComboWidth(preview);
@@ -1140,19 +1164,15 @@ void PlayViewPanel::DrawFormatPicker(float& cursorX, const ImVec2& rowMin, float
     if (!open && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
     {
         DekiEditor::Tooltip(locked ? TrMark("The pixel format is fixed while playing")
-                                   : TrMark("Pixel format of the previewed screen. Play renders in it."));
+                                   : TrMark("Pixel format of the previewed screen, for the Play and Scene views. "
+                                            "Play renders in it."));
     }
     cursorX += width;
     if (open)
     {
-        for (Deki::ColorFormat f : { Deki::ColorFormat::RGB565, Deki::ColorFormat::RGB565A8, Deki::ColorFormat::RGB888,
-                                     Deki::ColorFormat::ARGB8888 })
+        if (PreviewFormatItems(m_PreviewFormat, m_PreviewLook))
         {
-            if (ImGui::Selectable(ColorFormatName(f), m_PreviewFormat == f, ImGuiSelectableFlags_SpanAvailWidth))
-            {
-                m_PreviewFormat = f;
-                SavePreview();
-            }
+            SavePreview();
         }
         SchematicEndToolbarCombo();
     }

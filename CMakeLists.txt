@@ -540,6 +540,7 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProjectChecks.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/panels/asset_browser/VirtualFolders.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/panels/asset_browser/AssetFileOps.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/panels/scene_view/PreviewLook.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/commands/ObjectSerializationHelper.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/commands/AssetCommands.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/commands/HierarchyCommands.cpp
@@ -661,6 +662,7 @@ set(EDITOR_SOURCES
     src/panels/scene_view/SceneToolbar.cpp
     src/panels/scene_view/SceneToolbar.h
     src/panels/scene_view/EditModeRenderer.cpp
+    src/panels/scene_view/PreviewLookMenu.cpp
     src/panels/scene_view/EditModeRenderer.h
     src/panels/scene_view/SceneSnapping.cpp
     src/panels/scene_view/SceneSnapping.h

@@ -1,4 +1,5 @@
 #include "EditorDisplay.h"
+#include "panels/scene_view/PreviewLook.h"
 
 #include <deki-editor/EditorTexture.h>
 #include <deki/Engine.h>  // ColorFormat, FrameBufferBytes
@@ -9,9 +10,10 @@ namespace DekiEditor
 
 namespace
 {
-// One row of the framebuffer to RGBA8. RGB565 never comes here: the texture
-// takes it as it is. ARGB8888 is a 0xAARRGGBB word per pixel, so its bytes in
-// memory are B, G, R, A; RGB565A8 is [565 lo, 565 hi, coverage], shown opaque.
+// One row of the framebuffer to RGBA8. RGB565 comes here only for an e-ink
+// look: in colour the texture takes it as it is. ARGB8888 is a 0xAARRGGBB
+// word per pixel, so its bytes in memory are B, G, R, A; RGB565A8 is
+// [565 lo, 565 hi, coverage], shown opaque.
 void RowToRgba(Deki::ColorFormat format, const uint8_t* src, uint8_t* dst, int32_t count)
 {
     for (int32_t x = 0; x < count; ++x)
@@ -30,9 +32,11 @@ void RowToRgba(Deki::ColorFormat format, const uint8_t* src, uint8_t* dst, int32
                 d[2] = src[x * 4 + 0];
                 break;
             case Deki::ColorFormat::RGB565A8:
+            case Deki::ColorFormat::RGB565:
             default:
             {
-                const uint16_t v = static_cast<uint16_t>(src[x * 3] | (src[x * 3 + 1] << 8));
+                const size_t at = format == Deki::ColorFormat::RGB565 ? x * 2 : x * 3;
+                const uint16_t v = static_cast<uint16_t>(src[at] | (src[at + 1] << 8));
                 const uint8_t r5 = (v >> 11) & 0x1F, g6 = (v >> 5) & 0x3F, b5 = v & 0x1F;
                 d[0] = static_cast<uint8_t>((r5 << 3) | (r5 >> 2));
                 d[1] = static_cast<uint8_t>((g6 << 2) | (g6 >> 4));
@@ -91,12 +95,15 @@ void EditorDisplay::Present(const uint8_t* framebuffer, int width, int height, D
     {
         return;
     }
-    if (format == Deki::ColorFormat::RGB565)
+    // The screen's look: an e-ink panel's inks, dithered.
+    const SceneView::PreviewLook look = SceneView::Get().GetPreviewLook();
+    if (format == Deki::ColorFormat::RGB565 && look == SceneView::PreviewLook::Colour)
     {
         EditorTexture::Update(m_Texture, 0, 0, width, height, EditorTexture::Format::Rgb565, framebuffer);
         return;
     }
     RowToRgba(format, framebuffer, m_Rgba.data(), width * height);
+    ApplyPreviewLook(look, m_Rgba.data(), width, height, width);
     EditorTexture::Update(m_Texture, 0, 0, width, height, EditorTexture::Format::Rgba8, m_Rgba.data());
 }
 
@@ -112,6 +119,7 @@ void EditorDisplay::PresentRegions(const uint8_t* framebuffer, int width, int he
     // Each rectangle straight out of the framebuffer (or, widened to RGBA8,
     // out of the staging buffer at the same pitch).
     const size_t bpp = Deki::FrameBufferBytes(format, 1, 1);
+    const SceneView::PreviewLook look = SceneView::Get().GetPreviewLook();
     for (int32_t i = 0; i < count; ++i)
     {
         const Deki::Rect& r = rects[i];
@@ -120,7 +128,7 @@ void EditorDisplay::PresentRegions(const uint8_t* framebuffer, int width, int he
             continue;
         }
         const size_t first = static_cast<size_t>(r.top) * width + r.left;
-        if (format == Deki::ColorFormat::RGB565)
+        if (format == Deki::ColorFormat::RGB565 && look == SceneView::PreviewLook::Colour)
         {
             EditorTexture::Update(m_Texture, r.left, r.top, r.Width(), r.Height(), EditorTexture::Format::Rgb565,
                                   framebuffer + first * 2, width);
@@ -131,6 +139,8 @@ void EditorDisplay::PresentRegions(const uint8_t* framebuffer, int width, int he
             const size_t row = static_cast<size_t>(y) * width + r.left;
             RowToRgba(format, framebuffer + row * bpp, m_Rgba.data() + row * 4, r.Width());
         }
+        // Dithered by place, so a part comes out as it does in the whole frame.
+        ApplyPreviewLook(look, m_Rgba.data() + first * 4, r.Width(), r.Height(), width, r.left, r.top);
         EditorTexture::Update(m_Texture, r.left, r.top, r.Width(), r.Height(), EditorTexture::Format::Rgba8,
                               m_Rgba.data() + first * 4, width);
     }

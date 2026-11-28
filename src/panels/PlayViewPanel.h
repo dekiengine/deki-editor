@@ -6,6 +6,7 @@
 #include <memory>
 #include <string>
 #include <vector>
+#include <deki-editor/SceneView.h>
 #include <deki/Engine.h>  // Deki::ColorFormat
 
 class CameraComponent;
@@ -94,6 +95,12 @@ private:
     // Previewed screen format: a platform's own when one is picked, full
     // colour otherwise; the dropdown changes it.
     Deki::ColorFormat m_PreviewFormat = Deki::ColorFormat::ARGB8888;
+    SceneView::PreviewLook m_PreviewLook = SceneView::PreviewLook::Colour;
+    // What was last handed to SceneView, to tell a change the Scene view's
+    // picker made there.
+    bool m_PreviewPushed = false;
+    Deki::ColorFormat m_PushedFormat = Deki::ColorFormat::ARGB8888;
+    SceneView::PreviewLook m_PushedLook = SceneView::PreviewLook::Colour;
     void DrawFormatPicker(float& cursorX, const ImVec2& rowMin, float rowH, float dpi);
     void SelectPreview(const std::string& id);
 

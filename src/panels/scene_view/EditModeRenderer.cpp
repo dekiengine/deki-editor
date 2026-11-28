@@ -1,4 +1,5 @@
 #include "EditModeRenderer.h"
+#include "PreviewLook.h"
 #include <deki/Scene.h>
 #include <deki/Object.h>
 #include <deki/ICamera.h>
@@ -37,7 +38,47 @@ const uint32_t* Rgb565ToRgba()
     }();
     return kTable.data();
 }
+
+// A buffer row in `format` to RGBA8 bytes, opaque. ARGB8888 is a 0xAARRGGBB
+// word a pixel; RGB565A8 is [565 lo, 565 hi, coverage].
+void RowToRgba(Deki::ColorFormat format, const uint8_t* src, uint32_t* dst, int count)
+{
+    const uint32_t* from565 = Rgb565ToRgba();
+    switch (format)
+    {
+        case Deki::ColorFormat::RGB565:
+            for (int x = 0; x < count; ++x)
+            {
+                dst[x] = from565[src[x * 2] | (src[x * 2 + 1] << 8)];
+            }
+            break;
+        case Deki::ColorFormat::RGB565A8:
+            for (int x = 0; x < count; ++x)
+            {
+                dst[x] = from565[src[x * 3] | (src[x * 3 + 1] << 8)];
+            }
+            break;
+        case Deki::ColorFormat::RGB888:
+            for (int x = 0; x < count; ++x)
+            {
+                dst[x] = src[x * 3] | (src[x * 3 + 1] << 8) | (src[x * 3 + 2] << 16) | 0xFF000000u;
+            }
+            break;
+        case Deki::ColorFormat::ARGB8888:
+            for (int x = 0; x < count; ++x)
+            {
+                dst[x] = src[x * 4 + 2] | (src[x * 4 + 1] << 8) | (src[x * 4] << 16) | 0xFF000000u;
+            }
+            break;
+    }
+}
 }  // namespace
+
+bool EditModeRenderer::PreviewChanged() const
+{
+    const SceneView& view = SceneView::Get();
+    return view.GetPreviewFormat() != m_Format || view.GetPreviewLook() != m_Look;
+}
 
 EditModeRenderer::EditModeRenderer()
 {
@@ -58,7 +99,8 @@ bool EditModeRenderer::Initialize(int width, int height)
     // Zooming changes the buffer size at nearly every step, and reallocating
     // tens of megabytes each time makes a long frame. So the memory is kept:
     // it grows with headroom, and shrinks only when far larger than needed.
-    const size_t need = static_cast<size_t>(width) * height * 2;  // RGB565
+    // Room for the widest format, so a change of format needs no new buffer.
+    const size_t need = static_cast<size_t>(width) * height * 4;
     if (need > m_Capacity || need < m_Capacity / 8)
     {
         delete[] m_RenderBuffer;
@@ -165,14 +207,35 @@ void EditModeRenderer::ClearBuffer(uint8_t r, uint8_t g, uint8_t b)
         return;
     }
 
-    uint16_t rgb565 = ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3);
-
-    uint16_t* buffer16 = reinterpret_cast<uint16_t*>(m_RenderBuffer);
-    size_t pixelCount = m_Width * m_Height;
-
+    const size_t pixelCount = static_cast<size_t>(m_Width) * m_Height;
+    const uint16_t rgb565 = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
+    const size_t bpp = Deki::FrameBufferBytes(m_Format, 1, 1);
     for (size_t i = 0; i < pixelCount; i++)
     {
-        buffer16[i] = rgb565;
+        uint8_t* p = m_RenderBuffer + i * bpp;
+        switch (m_Format)
+        {
+            case Deki::ColorFormat::RGB565:
+                p[0] = static_cast<uint8_t>(rgb565);
+                p[1] = static_cast<uint8_t>(rgb565 >> 8);
+                break;
+            case Deki::ColorFormat::RGB565A8:
+                p[0] = static_cast<uint8_t>(rgb565);
+                p[1] = static_cast<uint8_t>(rgb565 >> 8);
+                p[2] = 255;
+                break;
+            case Deki::ColorFormat::RGB888:
+                p[0] = r;
+                p[1] = g;
+                p[2] = b;
+                break;
+            case Deki::ColorFormat::ARGB8888:
+                p[0] = b;
+                p[1] = g;
+                p[2] = r;
+                p[3] = 255;
+                break;
+        }
     }
 }
 
@@ -215,39 +278,49 @@ void EditModeRenderer::PresentToGPU(float displayScale)
     PrepareTexture(upW, upH);
 
     const uint16_t* src = reinterpret_cast<const uint16_t*>(m_RenderBuffer);
-    if (m_Streaming)
+    const bool plain = m_Format == Deki::ColorFormat::RGB565 && m_Look == SceneView::PreviewLook::Colour;
+    if (m_Streaming || !plain)
     {
         // The texture is larger than the picture, and where the picture's
         // edge lands part-way into a screen pixel the GPU samples just past
         // it. One more column and row repeat the edge there, as clamping to
         // the edge of an exact-size texture would.
-        const int sendW = upW + 1;
-        const int sendH = upH + 1;
-        const uint32_t* toRgba = Rgb565ToRgba();
+        // (Not streaming, the texture is the picture's size: no edge.)
+        const int sendW = m_Streaming ? upW + 1 : upW;
+        const int sendH = m_Streaming ? upH + 1 : upH;
+        const size_t bpp = Deki::FrameBufferBytes(m_Format, 1, 1);
         m_Rgba.resize(static_cast<size_t>(sendW) * sendH);
+        m_Row.resize(m_Width);
         uint32_t* dst = m_Rgba.data();
         for (int j = 0; j < upH; ++j)
         {
-            const uint16_t* row = src + static_cast<size_t>(shrink ? m_ShrinkRows[j] : j) * m_Width;
+            const uint8_t* row = m_RenderBuffer + static_cast<size_t>(shrink ? m_ShrinkRows[j] : j) * m_Width * bpp;
             uint32_t* out = dst + static_cast<size_t>(j) * sendW;
             if (shrink)
             {
+                RowToRgba(m_Format, row, m_Row.data(), m_Width);
                 for (int i = 0; i < upW; ++i)
                 {
-                    out[i] = toRgba[row[m_ShrinkCols[i]]];
+                    out[i] = m_Row[m_ShrinkCols[i]];
                 }
             }
             else
             {
-                for (int i = 0; i < upW; ++i)
-                {
-                    out[i] = toRgba[row[i]];
-                }
+                RowToRgba(m_Format, row, out, upW);
             }
-            out[upW] = out[upW - 1];
         }
-        std::memcpy(dst + static_cast<size_t>(upH) * sendW, dst + static_cast<size_t>(upH - 1) * sendW,
-                    static_cast<size_t>(sendW) * 4);
+        // The screen's look: an e-ink panel's inks, dithered.
+        ApplyPreviewLook(m_Look, reinterpret_cast<uint8_t*>(dst), upW, upH, sendW);
+        if (m_Streaming)
+        {
+            for (int j = 0; j < upH; ++j)
+            {
+                uint32_t* out = dst + static_cast<size_t>(j) * sendW;
+                out[upW] = out[upW - 1];
+            }
+            std::memcpy(dst + static_cast<size_t>(upH) * sendW, dst + static_cast<size_t>(upH - 1) * sendW,
+                        static_cast<size_t>(sendW) * 4);
+        }
         EditorTexture::Update(m_Textures[m_Current], 0, 0, sendW, sendH, EditorTexture::Format::Rgba8, dst);
         return;
     }
@@ -279,13 +352,16 @@ void EditModeRenderer::RenderScene(Deki::Scene* scene, Deki::ICamera* camera, ui
         return;
     }
 
+    // In the previewed screen's format, so the views show what it can.
+    m_Format = SceneView::Get().GetPreviewFormat();
+    m_Look = SceneView::Get().GetPreviewLook();
     ClearBuffer(clearR, clearG, clearB);
 
     // The same render path as play mode.
     auto* rs = Deki::Engine::GetInstance().GetRenderSystem();
     if (rs)
     {
-        rs->RenderToBuffer(scene, camera, m_RenderBuffer, m_Width, m_Height, Deki::ColorFormat::RGB565);
+        rs->RenderToBuffer(scene, camera, m_RenderBuffer, m_Width, m_Height, m_Format);
     }
 
     PresentToGPU(displayScale);

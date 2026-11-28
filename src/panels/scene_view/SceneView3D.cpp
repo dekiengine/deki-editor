@@ -303,10 +303,10 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
     now.scene = scene;
     now.generation = generation;
     now.assetEpoch = assetEpoch;
-    const bool same = m_HasShown && now.target.x == m_Shown.target.x && now.target.y == m_Shown.target.y &&
-                      now.target.z == m_Shown.target.z && now.yaw == m_Shown.yaw && now.pitch == m_Shown.pitch &&
-                      now.distance == m_Shown.distance && now.fov == m_Shown.fov && now.width == m_Shown.width &&
-                      now.height == m_Shown.height && now.clearR == m_Shown.clearR &&
+    const bool same = m_HasShown && !m_Renderer->PreviewChanged() && now.target.x == m_Shown.target.x &&
+                      now.target.y == m_Shown.target.y && now.target.z == m_Shown.target.z && now.yaw == m_Shown.yaw &&
+                      now.pitch == m_Shown.pitch && now.distance == m_Shown.distance && now.fov == m_Shown.fov &&
+                      now.width == m_Shown.width && now.height == m_Shown.height && now.clearR == m_Shown.clearR &&
                       now.clearG == m_Shown.clearG && now.clearB == m_Shown.clearB && now.scene == m_Shown.scene &&
                       now.generation == m_Shown.generation && now.assetEpoch == m_Shown.assetEpoch;
     // A picture with a shader that reads the time moves by itself.

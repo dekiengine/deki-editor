@@ -105,6 +105,7 @@ set(TEST_SOURCES
     services/PackagePinsTests.cpp
     panels/VirtualFoldersTests.cpp
     panels/AssetFileOpsTests.cpp
+    panels/PreviewLookTests.cpp
     core/SceneCorpusTests.cpp
     core/ObjectSerializationTests.cpp
     core/SceneStatsTests.cpp
