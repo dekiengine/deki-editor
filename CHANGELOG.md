@@ -29,7 +29,7 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   Profiler work timed off the CPU, as spans on its clock, drawn as a lane of
   the Timeline. The Profiler's clock is now steady (`ProfilerClockUs`).
 - Shaders compile again the first time a project opens (`kShaderCompileVersion`
-  4): the mesh head has `uTextureArray`.
+  5): the mesh head has `uTextureArray`, and deki-3d's haze.
 - **Package gizmos in the 3D Scene view.** The selected object's editors get
   OnDrawGizmosSelected over the 3D picture too, and SceneView tells them where
   the view is: `Is3D()`, `MouseRay()` and `WorldToScreen()`. A gizmo that
