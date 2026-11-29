@@ -658,7 +658,7 @@ deki_add_package_tests(deki-tactility-integration TARGET DekiTactilityIntegratio
 
 # The SX1262 driver takes its SPI, pins and clock through ISX126xBus, which
 # the tests implement as a fake chip.
-deki_add_package_tests(deki-lora TARGET DekiLoRaTests SOURCES SX1262Radio.cpp)
+deki_add_package_tests(deki-lora TARGET DekiLoRaTests SOURCES SX1262Radio.cpp DekiLoRa.cpp)
 
 # deki-i2c's bus registry, and I2CBusComponent setting a bus up from the boot
 # scene against a fake bus from the factory.
