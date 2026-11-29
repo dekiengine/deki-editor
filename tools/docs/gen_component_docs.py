@@ -599,9 +599,10 @@ SECTION_LEDES = {
 }
 PACKAGE_GROUPS = [
     ("Graphics and sound", ["deki-2d", "deki-3d", "deki-rendering", "deki-particles", "deki-tween",
-                            "deki-tiledmapeditor-integration", "deki-audio"]),
+                            "deki-tiledmapeditor-integration", "deki-audio", "deki-sky", "deki-terrain", "deki-trees"]),
     ("Game logic", ["deki-physics-2d", "deki-fsm", "deki-input", "deki-nodegraph", "deki-json"]),
-    ("Devices and platforms", ["deki-lilygo-boards", "deki-miyoo-boards", "deki-anbernic-boards", "deki-esp32-integration",
+    ("Devices and platforms", ["deki-lilygo-boards", "deki-miyoo-boards", "deki-anbernic-boards", "deki-elecrow-boards",
+                              "deki-clockworkpi-boards", "deki-esp32-integration", "deki-raspberrypi-integration",
                               "deki-desktop-integration", "deki-sdl3-integration", "deki-tactility-integration",
                               "deki-display", "deki-lovyangfx-integration"]),
     ("Pins and buses", ["deki-gpio", "deki-i2c", "deki-i2s", "deki-spi", "deki-uart"]),
@@ -795,6 +796,8 @@ def board_processor(platform):
     options = platform.get("frameworkOptions", {})
     if options.get("mcuChip"):
         return {"esp32s3": "ESP32-S3", "esp32p4": "ESP32-P4"}.get(options["mcuChip"], options["mcuChip"].upper())
+    if options.get("picoChip"):
+        return options["picoChip"].upper()
     flag = re.search(r"-mcpu=([\w-]+)", options.get("cpuFlags", ""))
     return flag.group(1).title() if flag else ""
 
@@ -808,6 +811,8 @@ def board_specs(platform):
     rows = [("Processor", board_processor(platform))]
     if options.get("cpuFreqHz"):
         rows.append(("CPU speed", f"{options['cpuFreqHz'] // 1000000} MHz"))
+    elif options.get("sysClockKhz"):
+        rows.append(("CPU speed", f"{options['sysClockKhz'] // 1000} MHz"))
     if options.get("flashSize"):
         rows.append(("Flash", megabytes(options["flashSize"])))
     if platform.get("externalMemorySize"):
