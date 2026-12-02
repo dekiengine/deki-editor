@@ -638,6 +638,10 @@ bool GenerateExecutableCMakeLists(const std::string& projectPath, const std::str
     {
         file << "    DEKI_LOG_INTERNAL_ENABLED\n";
     }
+    if (options.development)
+    {
+        file << "    DEKI_DEVELOPMENT\n";
+    }
     file << ")\n\n";
 
     // Directory-wide above when the platform owns the optimisation.

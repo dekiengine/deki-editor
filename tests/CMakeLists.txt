@@ -500,9 +500,11 @@ set(DEKI_RENDERING_TEST_SOURCES editor/ShaderUses.cpp editor/EffectShaderUse.cpp
 set(DEKI_RENDERING_TEST_DEFINES DEKI_CAPABILITY_OPENGL
     "DEKI_RENDERING_SOURCE_DIR=\"${DEKI_PACKAGES_DIR}/deki-rendering\"")
 deki_add_package_tests(deki-rendering TARGET DekiRenderingTests ALL_SOURCES NEEDS_EDITOR
-    SOURCES ${DEKI_RENDERING_TEST_SOURCES} DEFINES ${DEKI_RENDERING_TEST_DEFINES} LIBS ${CMAKE_DL_LIBS})
+    SOURCES ${DEKI_RENDERING_TEST_SOURCES} DEFINES ${DEKI_RENDERING_TEST_DEFINES}
+    LIBS ${CMAKE_DL_LIBS} $<$<PLATFORM_ID:Windows>:ws2_32>)
 deki_add_package_tests(deki-rendering TARGET DekiRenderingTestsBigEndian ALL_SOURCES NEEDS_EDITOR BIG_ENDIAN
-    SOURCES ${DEKI_RENDERING_TEST_SOURCES} DEFINES ${DEKI_RENDERING_TEST_DEFINES} LIBS ${CMAKE_DL_LIBS})
+    SOURCES ${DEKI_RENDERING_TEST_SOURCES} DEFINES ${DEKI_RENDERING_TEST_DEFINES}
+    LIBS ${CMAKE_DL_LIBS} $<$<PLATFORM_ID:Windows>:ws2_32>)
 
 # ParticlePool is a header, so the tests compile alone against the engine.
 deki_add_package_tests(deki-particles TARGET DekiParticlesTests)
@@ -531,12 +533,11 @@ set(DEKI_3D_TEST_SOURCES Raster3D.cpp Mesh3DBackend.cpp MeshAsset.cpp editor/Obj
     editor/ModelSettings.cpp editor/ModelInspector.cpp
     GLMesh3DBackend.cpp editor/MeshShaderUse.cpp editor/Mesh3DSettingsMigration.cpp
     ../deki-rendering/GLApi.cpp ../deki-rendering/GLPresenter.cpp ../deki-rendering/GLBlitSink.cpp
-    ../deki-rendering/GLGpuTimer.cpp
+    ../deki-rendering/GLGpuTimer.cpp ../deki-rendering/FrameDebug.cpp
     ../deki-rendering/ScreenEffect.cpp ../deki-rendering/ShaderAsset.cpp ../deki-rendering/QuadBlit.cpp
     ../deki-rendering/WholeScaleRows.cpp
     ../deki-rendering/RenderProfiler.cpp ../deki-rendering/editor/ShaderUses.cpp
-    ../deki-rendering/editor/EffectShaderUse.cpp ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp
-    ImpostorAsset.cpp editor/ImpostorBaker.cpp)
+    ../deki-rendering/editor/EffectShaderUse.cpp ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp)
 set(DEKI_3D_TEST_DEFINES DEKI_CAPABILITY_OPENGL DEKI_RENDERING_EXPORTS
     "DEKI_3D_SOURCE_DIR=\"${DEKI_PACKAGES_DIR}/deki-3d\"")
 deki_add_package_tests(deki-3d TARGET Deki3DTests NEEDS_EDITOR SOURCES ${DEKI_3D_TEST_SOURCES}

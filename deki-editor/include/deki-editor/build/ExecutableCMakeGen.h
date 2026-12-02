@@ -73,6 +73,8 @@ struct DEKI_EDITOR_API ExecutableCMakeOptions
     bool engineLogsAlways = true;
     bool enableLogging = true;
     bool enableInternalLogging = false;
+    // DEKI_DEVELOPMENT on the game (BuildOptions::development).
+    bool development = false;
 
     // False: the platform's cFlags and cxxFlags go on DekiGame only, after
     // CMake's per-configuration flags. True: they are the build's only

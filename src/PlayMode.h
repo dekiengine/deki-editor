@@ -57,6 +57,7 @@ struct PlayModeRuntime
 
     // Fixed-timestep bookkeeping
     uint64_t lastFrameTime = 0;       // last frame's time, for the accumulator delta
+    bool pausedByGame = false;        // paused because the game paused itself (Engine::SetPaused)
     uint64_t lastGameUpdateTime = 0;  // last game update's time, for the real delta
     float timeAccumulator = 0.0f;     // fixed timestep accumulator (ms)
 

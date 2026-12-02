@@ -422,7 +422,9 @@ void EditorApp::Update()
     // Periodic crash-recovery snapshot of unsaved work.
     TickAutosave(ImGui::GetIO().DeltaTime);
 
-    if (m_PlayModeState == PlayModeState::Playing)
+    // Paused too: a game that paused itself is watched to go on, and a
+    // frame it steps runs.
+    if (m_PlayModeState != PlayModeState::Stopped)
     {
         UpdatePlayMode();
     }

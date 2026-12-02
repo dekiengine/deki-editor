@@ -7,6 +7,24 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **`scene_view_camera`**, an MCP tool: reads where the Scene view's 3D
+  camera is (eye, the point it orbits, yaw, pitch, distance, field of view,
+  fly speed) and moves it: an eye looking at a point, a new point to look
+  at, or a new angle, and switches the Scene view to 3D. The camera is the
+  editor's own, so an agent can look round a scene without changing it.
+- **Fly speed in the 3D Scene view.** Right-drag with W A S D flies at a
+  speed of its own, in metres a second, kept between sessions; the wheel
+  sets it while the right button is held, and the speed shows for a moment
+  at the view's corner. Shift flies four times as fast, and a held key
+  speeds up to twice as fast. It used to follow the distance to the point
+  looked at, so close up it crawled and far off it shot away.
+- **Development Build**, a build option (the Build panel, `build_firmware`'s
+  `development`): the game is built with `DEKI_DEVELOPMENT` and keeps the
+  tools that look inside it from the editor. The Frame Debugger can then
+  take its frames on the device.
+- Play mode pauses when the game pauses itself (`Engine::SetPaused`, the
+  Frame Debugger on a frame it took), runs a frame the game steps, and goes
+  on when the game does.
 - **One pixel format for the Scene and Play views.** The Scene view draws in
   the previewed screen's format, as Play does, so banding and colour loss show
   while editing; it was always RGB565. Its toolbar has the same picker as the
@@ -63,6 +81,13 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## 0.40.1 - 2026-11-15
 
 ### Fixed
+- **The 3D Scene view no longer cuts off the distance close up.** Its far
+  plane was 50 times the distance to the point looked at, so 2 m from it
+  nothing past 100 m was drawn. It now reaches at least as far as the
+  scene camera's far plane.
+- **The wheel in the 3D Scene view keeps moving in.** Each notch halved the
+  way to the point looked at, so the view slowed to a stop in front of it;
+  from half a metre the wheel now carries the view on past it.
 - **The 3D Scene view no longer shakes while the right button is held.**
   Holding it still turned the view by rounding each frame and counted as
   moving, so the picture was drawn small; and the size drawn while moving

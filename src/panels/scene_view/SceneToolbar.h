@@ -25,6 +25,7 @@ public:
     /// The 3D view instead of the 2D one. Offered only in a project that
     /// declares transform_3d.
     bool View3D() const { return m_View3D; }
+    void SetView3D(bool on) { m_View3D = on; }
 
     /// Switches to the next tool.
     void CycleTool();

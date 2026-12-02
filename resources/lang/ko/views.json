@@ -211,8 +211,9 @@
     "The Memory panel shows what a running game holds, by what holds it, with peaks, and what the open scene would take on a board.": "메모리 패널은 실행 중인 게임이 무엇에 메모리를 쓰는지와 최대치, 열린 씬이 보드에서 차지할 양을 보여 줍니다.",
     "of %s": "/ %s",
     "Rotate (E)": "회전 (E)",
-    "3D view: Alt+drag orbits, right-drag looks (WASD flies), middle-drag pans, F frames the selection. Click for the 2D view": "3D 뷰: Alt+드래그로 궤도 회전, 오른쪽 드래그로 둘러보기(WASD로 비행), 가운데 드래그로 이동, F로 선택 항목에 맞춤. 클릭하면 2D 뷰",
+    "3D view: Alt+drag orbits, right-drag looks (WASD flies, the wheel sets how fast), middle-drag pans, F frames the selection. Click for the 2D view": "3D 뷰: Alt+드래그로 궤도 회전, 오른쪽 드래그로 둘러보기(WASD로 비행, 휠로 속도 조절), 가운데 드래그로 이동, F로 선택 항목에 맞춤. 클릭하면 2D 뷰",
     "Switch to the 3D view, to orbit round the scene": "3D 뷰로 전환하여 씬 주위를 돕니다",
     "Project": "프로젝트",
-    "The name the editor and the builds show: a Miyoo app is labelled and named by it. The project's folder keeps its name.": "에디터와 빌드에 표시되는 이름입니다. Miyoo 앱의 라벨과 이름에도 쓰입니다. 프로젝트 폴더 이름은 그대로입니다."
+    "The name the editor and the builds show: a Miyoo app is labelled and named by it. The project's folder keeps its name.": "에디터와 빌드에 표시되는 이름입니다. Miyoo 앱의 라벨과 이름에도 쓰입니다. 프로젝트 폴더 이름은 그대로입니다.",
+    "Fly speed": "비행 속도"
 }

@@ -10,8 +10,11 @@
 //
 //   Alt + left drag    orbit around the point the view looks at
 //   right drag         look around; held, W A S D move and Q E sink and rise
+//                      at the fly speed (Shift: four times), which the
+//                      wheel sets while the button is held; it is kept
+//                      between sessions
 //   middle drag        pan
-//   wheel              move in and out
+//   wheel              move in towards the point looked at, and past it
 //   F                  frame the selection
 //   Q / W / E          select, move (X Y Z arrows), rotate (rings)
 //
@@ -66,6 +69,26 @@ public:
     /// depth 0, unturned. Call when leaving this view.
     static void RestoreCamera(Deki::Object* cameraObject, Deki::ICamera* camera);
 
+    /// Where the view looks from and at, for a tool to read or set it.
+    struct Camera
+    {
+        Deki::Vector3 eye;
+        Deki::Vector3 target;       // the point it orbits round
+        float yawDegrees = 0.0f;    // about Y; 0 looks down -Z
+        float pitchDegrees = 0.0f;  // positive looks up
+        float distance = 0.0f;      // from the eye to the target
+        float fovDegrees = 0.0f;    // vertical
+        float flySpeed = 0.0f;      // metres a second
+    };
+    Camera GetCamera() const;
+    /// Looks at `target` from `yawDegrees` and `pitchDegrees`, `distance` away.
+    void SetView(const Deki::Vector3& target, float yawDegrees, float pitchDegrees, float distance);
+    /// Puts the eye at `eye`, looking at `target`, which it then orbits round.
+    void LookFrom(const Deki::Vector3& eye, const Deki::Vector3& target);
+    float FlySpeed() const;
+    /// Sets how fast W A S D fly, in metres a second, and keeps it.
+    void SetFlySpeed(float metresPerSecond);
+
 private:
     enum class Handle
     {
@@ -80,6 +103,8 @@ private:
     Deki::Vector3 Up() const;
     Deki::Vector3 Eye() const { return m_Target - Forward() * m_Distance; }
     float FieldOfView() const;  // vertical, radians
+    float NearPlane() const;
+    float FarPlane() const;
 
     /// Canvas pixel of a world point; false when it is behind the eye.
     bool Project(const Deki::Vector3& world, ImVec2& out) const;
@@ -108,6 +133,10 @@ private:
     float m_Pitch = 0.0f;  // radians about X; positive looks up
     float m_Distance = 10.0f;
     float m_FovDegrees = 60.0f;
+    float m_SceneFar = 0.0f;          // the scene camera's far plane; 0 without a perspective one
+    mutable float m_FlySpeed = 0.0f;  // 0 until read from the settings
+    float m_FlyTime = 0.0f;           // how long the fly keys have been held
+    double m_SpeedShownUntil = -1.0;  // ImGui time the fly speed is shown until
 
     // This frame's canvas and projection.
     ImVec2 m_TopLeft;

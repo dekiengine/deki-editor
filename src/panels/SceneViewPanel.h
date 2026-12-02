@@ -85,6 +85,14 @@ public:
     /// example ClipComponent's "Edit Rect" button.
     void SetCurrentTool(SceneTool tool);
 
+    /// The 3D view, for a tool to move its camera; null before the panel is
+    /// made. Is3D says whether the canvas draws it now.
+    SceneView3D* View3D() { return m_View3D.get(); }
+    bool Is3D() const { return m_Was3D; }
+    /// Asks for the 3D view (or the 2D one) from the next frame; a project
+    /// without depth stays 2D.
+    void SetView3D(bool on);
+
 private:
     void DrawSceneCanvas();
     void HandleInput();

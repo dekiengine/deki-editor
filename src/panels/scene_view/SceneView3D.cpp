@@ -5,6 +5,8 @@
 #include "../../EditorApp.h"
 
 #include <deki-editor/CommandHistory.h>
+#include <deki-editor/EditorSettings.h>
+#include <deki-editor/Localization.h>
 #include <deki-editor/CustomEditor.h>
 #include <deki-editor/SceneView.h>
 #include <deki-editor/EditorTexture.h>
@@ -20,8 +22,11 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
+#include <string>
 
 namespace DekiEditor
 {
@@ -33,6 +38,16 @@ using Deki::Vector3;
 
 constexpr float kMinPitch = -1.55f;  // just short of straight down or up
 constexpr float kMaxPitch = 1.55f;
+// Flying: how fast at first, in metres a second, the slowest and fastest the
+// wheel sets, how much one notch changes it, and where it is kept.
+constexpr float kFlySpeed = 10.0f;
+constexpr float kMinFlySpeed = 0.05f;
+constexpr float kMaxFlySpeed = 5000.0f;
+constexpr float kFlyNotch = 1.25f;
+constexpr const char* kFlySpeedKey = "sceneView3D.flySpeed";
+// The wheel moves the eye towards the point looked at; nearer than this the
+// point goes on ahead instead, so the wheel never stops moving the view in.
+constexpr float kNearestPivot = 0.5f;
 
 // The 3D pass's conventions (deki-3d's Math3D.h), so the overlays land where
 // the meshes are drawn: column-major, right-handed, looking down -Z.
@@ -185,6 +200,77 @@ float SceneView3D::FieldOfView() const
     return m_FovDegrees * Deki::Math::kDegToRad;
 }
 
+float SceneView3D::FarPlane() const
+{
+    // As far as the scene's own camera sees at least, so a view in close
+    // still shows the hills behind; farther round a point far off.
+    return std::max(m_Distance * 50.0f, m_SceneFar);
+}
+
+float SceneView3D::NearPlane() const
+{
+    // Near enough for a close look, and no nearer than the depth buffer's
+    // precision allows for the far plane.
+    return std::max(std::clamp(m_Distance * 0.02f, 0.03f, 10.0f), FarPlane() * 1e-5f);
+}
+
+SceneView3D::Camera SceneView3D::GetCamera() const
+{
+    Camera view;
+    view.eye = Eye();
+    view.target = m_Target;
+    view.yawDegrees = m_Yaw * Deki::Math::kRadToDeg;
+    view.pitchDegrees = m_Pitch * Deki::Math::kRadToDeg;
+    view.distance = m_Distance;
+    view.fovDegrees = m_FovDegrees;
+    view.flySpeed = FlySpeed();
+    return view;
+}
+
+void SceneView3D::SetView(const Vector3& target, float yawDegrees, float pitchDegrees, float distance)
+{
+    m_Target = target;
+    m_Yaw = yawDegrees * Deki::Math::kDegToRad;
+    m_Pitch = std::clamp(pitchDegrees * Deki::Math::kDegToRad, kMinPitch, kMaxPitch);
+    m_Distance = std::clamp(distance, 1e-3f, 1e7f);
+}
+
+void SceneView3D::LookFrom(const Vector3& eye, const Vector3& target)
+{
+    const Vector3 way = target - eye;
+    const float length = way.Length();
+    if (length <= 1e-4f)
+    {
+        return;
+    }
+    const Vector3 d = way * (1.0f / length);
+    m_Target = target;
+    m_Distance = length;
+    m_Pitch = std::clamp(std::asin(std::clamp(d.y, -1.0f, 1.0f)), kMinPitch, kMaxPitch);
+    m_Yaw = std::atan2(-d.x, -d.z);
+}
+
+float SceneView3D::FlySpeed() const
+{
+    if (m_FlySpeed <= 0.0f)
+    {
+        // Kept between sessions as text, as the editor's settings are.
+        const std::string kept = EditorSettings::GetString(kFlySpeedKey, "");
+        const float speed = kept.empty() ? kFlySpeed : std::strtof(kept.c_str(), nullptr);
+        m_FlySpeed = std::clamp(speed > 0.0f ? speed : kFlySpeed, kMinFlySpeed, kMaxFlySpeed);
+    }
+    return m_FlySpeed;
+}
+
+void SceneView3D::SetFlySpeed(float metresPerSecond)
+{
+    m_FlySpeed = std::clamp(metresPerSecond, kMinFlySpeed, kMaxFlySpeed);
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", static_cast<double>(m_FlySpeed));
+    EditorSettings::SetString(kFlySpeedKey, text);
+    m_SpeedShownUntil = ImGui::GetTime() + 1.5;
+}
+
 void SceneView3D::StartFrom(const Vector3& target, float visibleHeight)
 {
     m_Target = target;
@@ -214,7 +300,7 @@ void SceneView3D::UpdateViewProjection(const ImVec2& size)
 {
     const float aspect = size.y > 0.0f ? size.x / size.y : 1.0f;
     const Vector3 eye = Eye();
-    m_ViewProjection = Mul(Perspective(FieldOfView(), aspect, m_Distance * 0.02f, m_Distance * 50.0f),
+    m_ViewProjection = Mul(Perspective(FieldOfView(), aspect, NearPlane(), FarPlane()),
                            LookAt(eye, eye + Forward(), Up()));
 }
 
@@ -224,7 +310,7 @@ bool SceneView3D::Project(const Vector3& p, ImVec2& out) const
     const float x = m.m[0][0] * p.x + m.m[1][0] * p.y + m.m[2][0] * p.z + m.m[3][0];
     const float y = m.m[0][1] * p.x + m.m[1][1] * p.y + m.m[2][1] * p.z + m.m[3][1];
     const float w = m.m[0][3] * p.x + m.m[1][3] * p.y + m.m[2][3] * p.z + m.m[3][3];
-    if (w <= m_Distance * 0.02f)
+    if (w <= NearPlane())
     {
         return false;
     }
@@ -239,8 +325,9 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
 {
     m_TopLeft = topLeft;
     m_Size = size;
-    m_FovDegrees =
-        (lens && lens->GetProjectionMode() == Deki::ProjectionMode::Perspective) ? lens->GetFieldOfView() : 60.0f;
+    const bool perspective = lens && lens->GetProjectionMode() == Deki::ProjectionMode::Perspective;
+    m_FovDegrees = perspective ? lens->GetFieldOfView() : 60.0f;
+    m_SceneFar = perspective ? lens->GetFarPlane() : 0.0f;
 
     ImGui::InvisibleButton("SceneCanvas3D", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle |
@@ -265,8 +352,8 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
     cameraObject->SetRotation(0.0f);
     camera->SetProjectionMode(Deki::ProjectionMode::Perspective);
     SetCameraFloat(cameraObject, "fieldOfView", m_FovDegrees);
-    SetCameraFloat(cameraObject, "nearPlane", m_Distance * 0.02f);
-    SetCameraFloat(cameraObject, "farPlane", m_Distance * 50.0f);
+    SetCameraFloat(cameraObject, "nearPlane", NearPlane());
+    SetCameraFloat(cameraObject, "farPlane", FarPlane());
     camera->SetClearColor(clearR, clearG, clearB);
 
     // Rendered only when something it shows moved, at the canvas's size once
@@ -384,6 +471,18 @@ void SceneView3D::Draw(Deki::Scene* scene, Deki::Object* cameraObject, Deki::ICa
         CallGizmos(drawList, selected);
     }
     DrawAxes(drawList);
+    if (ImGui::GetTime() < m_SpeedShownUntil)
+    {
+        char text[64];
+        std::snprintf(text, sizeof(text), "%s: %.3g m/s", Tr("Fly speed"), static_cast<double>(FlySpeed()));
+        const float dpi = ImGui::GetWindowDpiScale();
+        const ImVec2 at(topLeft.x + 12.0f * dpi, topLeft.y + size.y - 80.0f * dpi);
+        const ImVec2 extent = ImGui::CalcTextSize(text);
+        drawList->AddRectFilled(ImVec2(at.x - 6.0f * dpi, at.y - 4.0f * dpi),
+                                ImVec2(at.x + extent.x + 6.0f * dpi, at.y + extent.y + 4.0f * dpi),
+                                IM_COL32(0, 0, 0, 150), 4.0f * dpi);
+        drawList->AddText(at, IM_COL32(255, 255, 255, 235), text);
+    }
     drawList->PopClipRect();
 }
 
@@ -472,8 +571,9 @@ void SceneView3D::HandleNavigation(bool hovered, const ImVec2& mouse)
             m_Target = eye + Forward() * m_Distance;
         }
 
-        // And fly: the keys move eye and point together.
-        const float speed = m_Distance * io.DeltaTime * (io.KeyShift ? 3.0f : 1.0f);
+        // And fly: the keys move eye and point together, at the fly speed
+        // (the wheel sets it while flying), faster with Shift, and up to
+        // twice as fast the longer a key is held.
         const Vector3 forward = Forward();
         Vector3 right = forward.Cross(Up());
         right = right.Length() > 0.0f ? right.Normalized() : Vector3(1, 0, 0);
@@ -502,6 +602,10 @@ void SceneView3D::HandleNavigation(bool hovered, const ImVec2& mouse)
         {
             move = move - Vector3(0, 1, 0);
         }
+        const bool flying = move.Length() > 0.0f;
+        m_FlyTime = flying ? m_FlyTime + io.DeltaTime : 0.0f;
+        const float speed =
+            FlySpeed() * io.DeltaTime * (io.KeyShift ? 4.0f : 1.0f) * (1.0f + std::min(m_FlyTime, 2.0f) * 0.5f);
         m_Target = m_Target + move * speed;
     }
     else if (m_Panning && m_Size.y > 0.0f)
@@ -513,9 +617,33 @@ void SceneView3D::HandleNavigation(bool hovered, const ImVec2& mouse)
         m_Target = m_Target - right * (d.x * perPixel) + Up() * (d.y * perPixel);
     }
 
-    if (hovered && io.MouseWheel != 0.0f)
+    if (!m_Looking)
     {
-        m_Distance = std::clamp(m_Distance * std::pow(0.85f, io.MouseWheel), 1e-3f, 1e7f);
+        m_FlyTime = 0.0f;
+    }
+    if (m_Looking && io.MouseWheel != 0.0f)
+    {
+        // While flying the wheel sets how fast.
+        SetFlySpeed(FlySpeed() * std::pow(kFlyNotch, io.MouseWheel));
+    }
+    else if (hovered && io.MouseWheel != 0.0f)
+    {
+        // In and out towards the point looked at. Close to it the point goes
+        // on ahead, a tenth of a second of flight a notch, so the wheel keeps
+        // moving the view in.
+        const float wanted = m_Distance * std::pow(0.85f, io.MouseWheel);
+        if (io.MouseWheel > 0.0f && wanted < kNearestPivot)
+        {
+            const float closer = std::max(m_Distance - kNearestPivot, 0.0f);
+            const Vector3 eye = Eye();
+            m_Distance = std::max(std::min(m_Distance, kNearestPivot), 1e-3f);
+            const float ahead = closer > 0.0f ? closer : FlySpeed() * 0.1f * io.MouseWheel;
+            m_Target = eye + Forward() * (ahead + m_Distance);
+        }
+        else
+        {
+            m_Distance = std::clamp(wanted, 1e-3f, 1e7f);
+        }
     }
 }
 

@@ -82,6 +82,8 @@ private:
     // Build options
     bool m_EnableLogging = true;
     bool m_EnableInternalLogging = false;
+    // A development build: the Frame Debugger can take the game's frames.
+    bool m_Development = false;
     // Build the board's firmware for its backend's simulator (QEMU for ESP32)
     // in its own build directory; deploy then runs it there.
     bool m_Simulate = false;

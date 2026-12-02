@@ -97,11 +97,15 @@ constexpr const char* kSimulationSceneDir = "simulation";
 /// editor fills it on every simulated build; the backend makes the card.
 constexpr const char* kSimulationCardDir = "sd_card";
 
-/// Options a build backend takes: logging, and whether to build for the simulator.
+/// Options a build backend takes: logging, development, and whether to build for the simulator.
 struct BuildOptions
 {
     bool enableLogging = true;           // Enable DEKI_LOG_* macros in firmware
     bool enableInternalLogging = false;  // Enable verbose engine-internal logs (DEKI_LOG_INTERNAL)
+    // A development build (DEKI_DEVELOPMENT): the game keeps the tools that
+    // look inside it from the editor, such as the Frame Debugger taking a
+    // frame on the device. Off for a release.
+    bool development = false;
     // Build the platform's firmware for the backend's simulator (QEMU for
     // ESP32) instead of the board: its own build directory, the board's boot
     // scene with the simulator's steps added, and deploy runs it. The board's

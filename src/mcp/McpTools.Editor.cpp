@@ -16,6 +16,9 @@
 #include <deki-editor/build/PlatformConfig.h>
 #include "../panels/ConsolePanel.h"
 #include "../panels/PackageManagerPanel.h"
+#include "../panels/SceneViewPanel.h"
+#include "../panels/scene_view/SceneView3D.h"
+#include <deki/Math.h>
 #include "../services/ProjectTemplate.h"
 #include "../services/HotReloadService.h"
 #include "../services/EditorCapture.h"
@@ -24,6 +27,7 @@
 #include <deki-editor/CommandHistory.h>
 
 #include <chrono>
+#include <cmath>
 #include <cstdio>
 #include <ctime>
 #include <filesystem>
@@ -801,6 +805,147 @@ void RegisterEditorTools(McpToolRegistry& registry, EditorApp* editor)
                       return nlohmann::json{ { "focused", name } };
                   });
               return { { "focused", name } };
+          } });
+
+    registry.Register(
+        { "scene_view_camera",
+          "Read or move the Scene view's 3D camera, the editor's own (never part of the scene, so nothing is "
+          "changed or saved). With no arguments, returns where it is: eye, target (the point it orbits round), "
+          "yaw and pitch in degrees (yaw 0 looks down -Z, pitch positive looks up), distance, fov and fly_speed. "
+          "eye with look_at puts the eye there looking at that point. look_at alone moves the point looked at, "
+          "keeping the angle and distance. eye alone moves the eye, keeping the angle. yaw, pitch and distance "
+          "turn the view about its eye (or with look_at, set the angle and distance round that point). "
+          "view_3d switches the Scene view to its 3D view first (a project with depth). Returns once a frame "
+          "has drawn the new view, so it can be screenshot straight away.",
+          { { "type", "object" },
+            { "properties",
+              { { "eye",
+                  { { "type", "array" }, { "items", { { "type", "number" } } }, { "description", "[x, y, z]" } } },
+                { "look_at",
+                  { { "type", "array" }, { "items", { { "type", "number" } } }, { "description", "[x, y, z]" } } },
+                { "yaw", { { "type", "number" }, { "description", "Degrees about Y; 0 looks down -Z" } } },
+                { "pitch", { { "type", "number" }, { "description", "Degrees; positive looks up" } } },
+                { "distance", { { "type", "number" }, { "description", "Metres from the eye to the target" } } },
+                { "fly_speed",
+                  { { "type", "number" }, { "description", "How fast right-drag W A S D fly, metres a second" } } },
+                { "view_3d", { { "type", "boolean" }, { "description", "Switch the Scene view to 3D (true) or 2D" } } } } } },
+          [editor](const nlohmann::json& args) -> nlohmann::json
+          {
+              SceneViewPanel* panel = editor ? editor->GetSceneViewPanel() : nullptr;
+              if (!panel || !panel->View3D())
+              {
+                  throw std::runtime_error("no Scene view");
+              }
+              const auto vec3 = [&args](const char* key, Deki::Vector3& out)
+              {
+                  if (!args.contains(key))
+                  {
+                      return false;
+                  }
+                  const nlohmann::json& v = args.at(key);
+                  if (!v.is_array() || v.size() != 3)
+                  {
+                      throw std::runtime_error(std::string(key) + " must be [x, y, z]");
+                  }
+                  out = Deki::Vector3(v[0].get<float>(), v[1].get<float>(), v[2].get<float>());
+                  return true;
+              };
+              Deki::Vector3 eye, lookAt;
+              const bool hasEye = vec3("eye", eye);
+              const bool hasLookAt = vec3("look_at", lookAt);
+              const bool hasYaw = args.contains("yaw"), hasPitch = args.contains("pitch");
+              const bool hasDistance = args.contains("distance");
+              const bool moves = hasEye || hasLookAt || hasYaw || hasPitch || hasDistance;
+              if (args.contains("view_3d"))
+              {
+                  panel->SetView3D(args.at("view_3d").get<bool>());
+              }
+              else if (moves && !panel->Is3D())
+              {
+                  throw std::runtime_error("the Scene view is in 2D; pass view_3d: true to move its 3D camera");
+              }
+              const float yaw = hasYaw ? args.at("yaw").get<float>() : 0.0f;
+              const float pitch = hasPitch ? args.at("pitch").get<float>() : 0.0f;
+              const float distance = hasDistance ? args.at("distance").get<float>() : 0.0f;
+              const bool hasSpeed = args.contains("fly_speed");
+              const float speed = hasSpeed ? args.at("fly_speed").get<float>() : 0.0f;
+              const bool want3D = args.contains("view_3d") ? args.at("view_3d").get<bool>() : panel->Is3D();
+
+              // Applied once the panel draws the view asked for (entering 3D
+              // starts the view where the 2D one looked), then a frame more
+              // so the picture shows it.
+              auto state = std::make_shared<int>(0);
+              auto frames = std::make_shared<int>(0);
+              McpCompletion::Defer(
+                  [=]() -> std::optional<nlohmann::json>
+                  {
+                      SceneView3D* view = panel->View3D();
+                      if (*state == 0)
+                      {
+                          if (panel->Is3D() != want3D)
+                          {
+                              if (++*frames > 30)
+                              {
+                                  throw std::runtime_error(
+                                      "the Scene view did not switch: a project without depth has no 3D view");
+                              }
+                              return std::nullopt;
+                          }
+                          if (want3D && moves)
+                          {
+                              const SceneView3D::Camera now = view->GetCamera();
+                              const auto forward = [](float yawDeg, float pitchDeg)
+                              {
+                                  const float y = yawDeg * Deki::Math::kDegToRad;
+                                  const float p = pitchDeg * Deki::Math::kDegToRad;
+                                  return Deki::Vector3(-std::cos(p) * std::sin(y), std::sin(p),
+                                                       -std::cos(p) * std::cos(y));
+                              };
+                              const float useYaw = hasYaw ? yaw : now.yawDegrees;
+                              const float usePitch = hasPitch ? pitch : now.pitchDegrees;
+                              const float useDistance = hasDistance ? distance : now.distance;
+                              if (hasEye && hasLookAt)
+                              {
+                                  view->LookFrom(eye, lookAt);
+                              }
+                              else if (hasLookAt)
+                              {
+                                  view->SetView(lookAt, useYaw, usePitch, useDistance);
+                              }
+                              else
+                              {
+                                  // The eye stays (or goes where asked); the
+                                  // point looked at follows the angle.
+                                  const Deki::Vector3 from = hasEye ? eye : now.eye;
+                                  view->SetView(from + forward(useYaw, usePitch) * useDistance, useYaw, usePitch,
+                                                useDistance);
+                              }
+                          }
+                          if (hasSpeed)
+                          {
+                              view->SetFlySpeed(speed);
+                          }
+                          *state = 1;
+                          *frames = 0;
+                          return std::nullopt;
+                      }
+                      if (++*frames < 2)
+                      {
+                          return std::nullopt;
+                      }
+                      const SceneView3D::Camera at = view->GetCamera();
+                      const auto json3 = [](const Deki::Vector3& v)
+                      { return nlohmann::json::array({ v.x, v.y, v.z }); };
+                      return nlohmann::json{ { "view_3d", panel->Is3D() },
+                                             { "eye", json3(at.eye) },
+                                             { "target", json3(at.target) },
+                                             { "yaw", at.yawDegrees },
+                                             { "pitch", at.pitchDegrees },
+                                             { "distance", at.distance },
+                                             { "fov", at.fovDegrees },
+                                             { "fly_speed", at.flySpeed } };
+                  });
+              return { { "view_3d", panel->Is3D() } };
           } });
 
     registry.Register(

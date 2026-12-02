@@ -1213,12 +1213,17 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
                 { "simulate",
                   { { "type", "boolean" },
                     { "description", "Build the board's firmware for its backend's simulator (QEMU for ESP32), in its "
-                                     "own build directory; the board's boot scene is not changed" } } } } } },
+                                     "own build directory; the board's boot scene is not changed" } } },
+                { "development",
+                  { { "type", "boolean" },
+                    { "description", "A development build (DEKI_DEVELOPMENT): the Frame Debugger can take a frame "
+                                     "on the device and pause it there" } } } } } },
           [editor](const nlohmann::json& args) -> nlohmann::json
           {
               const std::string path = ResolveProjectPath(editor, args);
               BuildOptions options;
               options.simulate = args.value("simulate", false);
+              options.development = args.value("development", false);
               // The editor, so the build gets its boot payload and the
               // scene-scanned defines, as the CLI and the Build panel do.
               FirmwareOpResult r = FirmwareBuildService::StartBuild(path, ArgPlatform(args), ActivityLines("Build"),

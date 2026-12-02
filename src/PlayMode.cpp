@@ -105,6 +105,11 @@ void EditorApp::Play()
     if (m_PlayModeState == PlayModeState::Paused)
     {
         m_PlayModeState = PlayModeState::Playing;
+        // The game's own pause too (the Frame Debugger's), from now: no jump
+        // in its clock.
+        Deki::Engine::GetInstance().SetPaused(false);
+        m_Play.lastFrameTime = 0;
+        m_Play.pausedByGame = false;
         if (m_PackageLoader)
         {
             m_PackageLoader->NotifyPlayModePause(false);
@@ -195,6 +200,7 @@ void EditorApp::Stop()
     {
         return;
     }
+    Deki::Engine::GetInstance().SetPaused(false);
 
     if (ProfilingService::Get().IsRecording())
     {
@@ -551,7 +557,34 @@ void EditorApp::UpdatePlayMode()
     // No profile scope for this function: it spans several profiler frames,
     // which BeginFrame/EndFrame below mark out.
 
-    if (m_PlayModeState != PlayModeState::Playing || !m_Play.scene)
+    // The game's own pause (the Frame Debugger's): play mode pauses with it,
+    // and a frame it steps runs on its own. Its loop polls run, paused or not.
+    bool stepping = false;
+    if (m_PlayModeState != PlayModeState::Stopped && m_Play.scene)
+    {
+        Deki::Engine& engine = Deki::Engine::GetInstance();
+        engine.RunLoopPolls();
+        if (engine.IsPaused())
+        {
+            if (m_PlayModeState == PlayModeState::Playing)
+            {
+                Pause();
+                m_Play.pausedByGame = true;
+            }
+            stepping = engine.TakeStepFrame();
+            if (!stepping)
+            {
+                m_Play.lastFrameTime = 0;
+                return;
+            }
+        }
+        else if (m_PlayModeState == PlayModeState::Paused && m_Play.pausedByGame)
+        {
+            // The game went on by itself (the Frame Debugger's Continue).
+            Play();
+        }
+    }
+    if ((m_PlayModeState != PlayModeState::Playing && !stepping) || !m_Play.scene)
     {
         return;
     }
@@ -602,6 +635,12 @@ void EditorApp::UpdatePlayMode()
     {
         deltaMs = 1000.0f / 60.0f;
     }
+    // A stepped frame is one frame at the target rate.
+    if (stepping)
+    {
+        deltaMs = targetFrameTimeMs;
+        m_Play.timeAccumulator = 0.0f;
+    }
 
     // Wall-clock time; the sub-step loop below drains it.
     m_Play.timeAccumulator += deltaMs;
@@ -631,7 +670,7 @@ void EditorApp::UpdatePlayMode()
     constexpr int kMaxSubStepsPerEditorFrame = 4;
     constexpr uint64_t kUncappedBudgetNs = 4'000'000ULL;  // 4 ms / editor frame
     constexpr int kUncappedMaxSubsteps = 1024;            // sanity cap
-    const int loopMaxSubsteps = capFps ? kMaxSubStepsPerEditorFrame : kUncappedMaxSubsteps;
+    const int loopMaxSubsteps = stepping ? 1 : (capFps ? kMaxSubStepsPerEditorFrame : kUncappedMaxSubsteps);
     const uint64_t uncapStartNs = SDL_GetTicksNS();
     uint64_t uncapLastTickNs = uncapStartNs;
     int subStepsThisFrame = 0;

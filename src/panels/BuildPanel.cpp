@@ -259,6 +259,12 @@ void BuildPanel::Draw()
         BeginPropertyRow("Internal Logging");
         SchematicCheckbox("##internallogging", &m_EnableInternalLogging);
 
+        InspectorUtils::SetNextRowTooltip("Keeps the tools that look inside the game from the editor: the Frame "
+                                          "Debugger can take a frame on the device and pause it there. Off for "
+                                          "a release.");
+        BeginPropertyRow("Development Build");
+        SchematicCheckbox("##development", &m_Development);
+
         // Only for a backend that has a simulator (QEMU for ESP32).
         if (ITargetBuilder* simBuilder = GetActiveBuilder(); simBuilder && simBuilder->SupportsSimulation())
         {
@@ -539,6 +545,7 @@ void BuildPanel::StartBuild()
     BuildOptions options;
     options.enableLogging = m_EnableLogging;
     options.enableInternalLogging = m_EnableInternalLogging;
+    options.development = m_Development;
     options.simulate = m_Simulate && builder->SupportsSimulation();
 
     // Toolchain check, boot payload, package defines, build files. Shared

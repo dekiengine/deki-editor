@@ -250,6 +250,14 @@ void SceneViewPanel::SetCurrentTool(SceneTool tool)
     }
 }
 
+void SceneViewPanel::SetView3D(bool on)
+{
+    if (m_Toolbar)
+    {
+        m_Toolbar->SetView3D(on);
+    }
+}
+
 void SceneViewPanel::InvalidateTexture(const std::string& assetRef)
 {
     m_TextureCache->Invalidate(assetRef);
