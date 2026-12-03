@@ -629,9 +629,8 @@ void TextureInspector::DrawTargets(const std::function<void(const std::function<
         {
             nameTip += std::string("\n") + Tr("Overrides Default");
         }
-        const std::string summary = std::string(TextureFormatName(stored)) + "  \xC2\xB7  " + Tr("Max Size") +
-                                    " " + Tr(MaxSizeLabel(shownMax)) + "  \xC2\xB7  " +
-                                    Tr(s_FilterNames[shownFilter]);
+        const std::string summary = std::string(TextureFormatName(stored)) + "  \xC2\xB7  " + Tr("Max Size") + " " +
+                                    Tr(MaxSizeLabel(shownMax)) + "  \xC2\xB7  " + Tr(s_FilterNames[shownFilter]);
 
         auto openIt = m_TargetOpen.find(platform->id);
         if (openIt == m_TargetOpen.end())
@@ -756,7 +755,7 @@ void TextureInspector::DrawTargets(const std::function<void(const std::function<
                  ImGui::SetCursorScreenPos(ImVec2(labelX, ImGui::GetCursorScreenPos().y));
                  ImGui::TextDisabled("%s", held.c_str());
                  ImGui::SetCursorScreenPos(ImVec2(labelX, ImGui::GetCursorScreenPos().y));
-                 if (ImGui::SmallButton(TrLabel(ICON_TI_X " Remove override")))
+                 if (SchematicAddButton(TrLabel(ICON_TI_X " Remove override")))
                  {
                      m_TargetFormatIndex.erase(id);
                      m_TargetMaxIndex.erase(id);

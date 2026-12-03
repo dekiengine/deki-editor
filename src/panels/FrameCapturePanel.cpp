@@ -132,7 +132,7 @@ void FrameCapturePanel::Draw()
             }
             InspectorUtils::BeginPropertyRow("");
             ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-            if (ImGui::Button(TrLabel("Copy Command")))
+            if (DekiEditor::SchematicAddButton(TrLabel("Copy Command")))
             {
                 ImGui::SetClipboardText(kCommand);
             }

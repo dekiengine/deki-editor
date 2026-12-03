@@ -515,15 +515,9 @@ bool AssetPicker::Draw(const std::string& popupId, std::string& outSelectedPath)
         // footer states its own breathing room instead of inheriting it.
         ImGui::Dummy(ImVec2(0.0f, Dpi(8.0f)));
 
-        // Footer: right-aligned Select / Cancel
-        const float btnW = Dpi(110.0f);
-        const float freeW = ImGui::GetContentRegionAvail().x - (btnW * 2.0f + ImGui::GetStyle().ItemSpacing.x);
-        if (freeW > 0.0f)
-        {
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + freeW);
-        }
-
-        if (ImGui::Button(TrLabel("Select"), ImVec2(btnW, 0)))
+        // Footer: Cancel and Select, as every dialog ends.
+        const int clicked = SchematicDialogButtons({ { "Cancel" }, { "Select", DialogButton::Primary } });
+        if (clicked == 1)
         {
             if (!m_SelectedSubAsset.empty())
             {
@@ -542,10 +536,7 @@ bool AssetPicker::Draw(const std::string& popupId, std::string& outSelectedPath)
             selected = true;
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SameLine();
-
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(btnW, 0)))
+        else if (clicked == 0)
         {
             ImGui::CloseCurrentPopup();
         }

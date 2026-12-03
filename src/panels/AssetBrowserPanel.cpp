@@ -342,41 +342,19 @@ void AssetBrowserPanel::Draw()
 
         bool canRename = m_RenameFolderBuffer[0] != '\0' && std::string(m_RenameFolderBuffer) != oldName;
 
-        float availW = ImGui::GetContentRegionAvail().x;
-        const float gap = m_App->Dpi(8.0f);
-        const float btnW = (availW - gap) * 0.5f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(btnW, 0)))
+        const int clicked = SchematicDialogButtons({ { "Cancel" }, { "Rename", DialogButton::Primary, canRename } });
+        if (clicked == 0)
         {
             m_PendingRenameFolderPath.clear();
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SameLine(0.0f, gap);
-
-        if (!canRename)
-        {
-            ImGui::BeginDisabled();
-        }
-        ImGui::PushStyleColor(ImGuiCol_Button, Palette::AccentDim);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Accent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Accent);
-
-        if (ImGui::Button(TrLabel("Rename"), ImVec2(btnW, 0)) || (enterPressed && canRename))
+        if (clicked == 1 || (enterPressed && canRename))
         {
             RenameAssetWithData(m_PendingRenameFolderPath, m_RenameFolderBuffer);
             m_PendingRenameFolderPath.clear();
             m_PendingTreeRebuild = true;
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::PopStyleColor(3);
-        if (!canRename)
-        {
-            ImGui::EndDisabled();
-        }
-        ImGui::PopStyleVar();  // ButtonTextAlign
 
         EndSchematicModal();
     }
@@ -448,28 +426,13 @@ void AssetBrowserPanel::Draw()
 
         bool canCreate = m_NewScriptName[0] != '\0';
 
-        float availW = ImGui::GetContentRegionAvail().x;
-        const float gap = m_App->Dpi(8.0f);
-        const float btnW = (availW - gap) * 0.5f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(btnW, 0)))
+        const int clicked = SchematicDialogButtons({ { "Cancel" }, { "Create", DialogButton::Primary, canCreate } });
+        if (clicked == 0)
         {
             m_NewScriptName[0] = '\0';
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SameLine(0.0f, gap);
-
-        if (!canCreate)
-        {
-            ImGui::BeginDisabled();
-        }
-        ImGui::PushStyleColor(ImGuiCol_Button, Palette::AccentDim);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Accent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Accent);
-
-        if (ImGui::Button(TrLabel("Create"), ImVec2(btnW, 0)) || (enterPressed && canCreate))
+        if (clicked == 1 || (enterPressed && canCreate))
         {
             // The Scripts tab always creates in the src root.
             std::string scriptDir = (m_BrowserMode == BrowserMode::Scripts) ? m_SrcRoot : m_CurrentPath;
@@ -485,13 +448,6 @@ void AssetBrowserPanel::Draw()
             }
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::PopStyleColor(3);
-        if (!canCreate)
-        {
-            ImGui::EndDisabled();
-        }
-        ImGui::PopStyleVar();  // ButtonTextAlign
 
         EndSchematicModal();
     }

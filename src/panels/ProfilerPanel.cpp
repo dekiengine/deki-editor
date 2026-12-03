@@ -5,6 +5,7 @@
 #include "services/ProfilingService.h"
 #include "core/Project.h"
 #include "imgui.h"
+#include <deki-editor/EditorTheme.h>
 #include <deki-editor/EditorUI.h>
 #include <deki-editor/Localization.h>
 #include <vector>
@@ -54,24 +55,18 @@ static bool EventMatchesFilter(const ProfileEvent* event, const std::string& fil
     return false;
 }
 
-// A fixed colour per category for the stacked timeline bars.
+// A fixed colour per category for the stacked timeline bars, from the
+// theme's palette.
 uint32_t ProfilerCategoryColor(const std::string& category)
 {
-    static const std::map<std::string, ImU32> kCategoryColors = {
-        { "rendering", IM_COL32(65, 150, 220, 255) },   // blue
-        { "lifecycle", IM_COL32(100, 200, 100, 255) },  // green
-        { "components", IM_COL32(220, 160, 50, 255) },  // orange
-        { "playmode", IM_COL32(200, 100, 200, 255) },   // purple
-        { "editor", IM_COL32(150, 150, 150, 255) },     // grey
-        { "deep", IM_COL32(200, 200, 100, 255) },       // yellow
+    static const std::map<std::string, ImVec4> kCategoryColors = {
+        { "rendering", DekiEditor::Palette::Accent }, { "lifecycle", DekiEditor::Palette::Green },
+        { "components", DekiEditor::Palette::Amber }, { "playmode", DekiEditor::Palette::Agent },
+        { "editor", DekiEditor::Palette::Dim },       { "deep", DekiEditor::Palette::FolderIcon },
     };
 
     auto it = kCategoryColors.find(category);
-    if (it != kCategoryColors.end())
-    {
-        return it->second;
-    }
-    return IM_COL32(100, 100, 100, 255);  // unknown category: dark grey
+    return ImGui::ColorConvertFloat4ToU32(it != kCategoryColors.end() ? it->second : DekiEditor::Palette::Dim2);
 }
 
 // Adds each event's self time (its time minus its children's) to its
@@ -504,17 +499,11 @@ void ProfilerPanel::Draw()
                 // Search, for the views that list events
                 if (m_ViewMode == ProfilerViewMode::Hierarchy || m_ViewMode == ProfilerViewMode::Flat)
                 {
-                    ImGui::Dummy(ImVec2(0.0f, m_App->Dpi(6.0f)));
-                    ImGui::Indent(pad);
-                    ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - pad);
                     char searchBuf[256] = {};
                     strncpy(searchBuf, m_SearchFilter.c_str(), sizeof(searchBuf) - 1);
-                    if (ImGui::InputTextWithHint("##search", Tr("Search events"), searchBuf, sizeof(searchBuf)))
-                    {
-                        m_SearchFilter = searchBuf;
-                    }
-                    ImGui::Unindent(pad);
-                    ImGui::Dummy(ImVec2(0.0f, m_App->Dpi(6.0f)));
+                    DekiEditor::SearchField("##search", searchBuf, sizeof(searchBuf), 0.0f, /*bottomBorder*/ true,
+                                            nullptr, nullptr, nullptr, nullptr, TrMark("Search events"));
+                    m_SearchFilter = searchBuf;
                 }
 
                 if (ImGui::BeginChild("ProfilerContent", ImVec2(-1, -1), ImGuiChildFlags_None))
@@ -629,7 +618,7 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 dim = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Dim);
     const ImU32 line = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Line2);
-    dl->AddRectFilled(chartMin, chartMax, IM_COL32(255, 255, 255, 6), m_App->Dpi(3.0f));
+    dl->AddRectFilled(chartMin, chartMax, ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Bg2), m_App->Dpi(3.0f));
 
     // Gridlines at the budget and at twice it, labelled in ms.
     auto yFor = [&](double ms) { return chartMax.y - static_cast<float>(std::min(ms / maxMs, 1.0)) * chartH; };
@@ -667,14 +656,14 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
         const bool selected = i == m_SelectedFrame;
         if (selected || i == hovered)
         {
-            dl->AddRectFilled(ImVec2(x0, chartMin.y), ImVec2(x1, chartMax.y),
-                              selected ? IM_COL32(255, 255, 255, 18) : IM_COL32(255, 255, 255, 10));
+            dl->AddRectFilled(
+                ImVec2(x0, chartMin.y), ImVec2(x1, chartMax.y),
+                ImGui::ColorConvertFloat4ToU32(selected ? DekiEditor::Palette::Line2 : DekiEditor::Palette::Line));
         }
 
         if (frame.categoryTimeMs.empty() || selected)
         {
-            dl->AddRectFilled(ImVec2(x0, yFor(frame.activeTimeMs)), ImVec2(x1, chartMax.y),
-                              selected ? accent : IM_COL32(120, 120, 120, 255));
+            dl->AddRectFilled(ImVec2(x0, yFor(frame.activeTimeMs)), ImVec2(x1, chartMax.y), selected ? accent : dim);
         }
         else
         {
@@ -704,7 +693,7 @@ void ProfilerPanel::DrawFrameTimeline(float frameBudgetMs)
 
     // The GPU's busy time, a line over the bars, broken where it is not in.
     bool anyGpu = false;
-    const ImU32 gpuCol = IM_COL32(80, 210, 200, 255);
+    const ImU32 gpuCol = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Fg);
     for (int i = 0; i < count; ++i)
     {
         const auto& frame = m_DisplayBuffer[i];

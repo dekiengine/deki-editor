@@ -846,7 +846,7 @@ void BuildPanel::DrawPlatformOrigin()
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
         if (m_Origin.CanUpdate())
         {
-            if (ImGui::Button(TrLabel("Update")))
+            if (SchematicAddButton(TrLabel("Update")))
             {
                 const std::string package = m_Origin.packageId;
                 const PlatformSyncResult result = UpdatePlatformFromPackage(project->GetPath(), m_SelectedPlatform);
@@ -884,7 +884,7 @@ void BuildPanel::DrawPlatformOrigin()
         }
         if (m_Origin.CanRestore())
         {
-            if (ImGui::Button(TrLabel("Restore Defaults")))
+            if (SchematicAddButton(TrLabel("Restore Defaults")))
             {
                 m_ShowRestoreConfirm = true;
             }
@@ -941,7 +941,7 @@ void BuildPanel::DrawToolchainStatusSummary()
         ImGui::TextColored(Palette::Red, "%s", Tr("Not installed"));
         BeginPropertyRow("");
         ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-        if (ImGui::Button(TrLabel("Open Platform Manager")))
+        if (SchematicAddButton(TrLabel("Open Platform Manager")))
         {
             if (auto* platformMgr = m_App->GetPlatformManagerPanel())
             {
@@ -1042,7 +1042,7 @@ void BuildPanel::DrawStripping()
     ImGui::PopStyleColor();
     BeginPropertyRow("");
     ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-    if (ImGui::Button(TrLabel("Recompute")))
+    if (SchematicAddButton(TrLabel("Recompute")))
     {
         m_StripSummary.clear();
     }

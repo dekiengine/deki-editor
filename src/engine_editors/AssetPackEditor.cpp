@@ -2,12 +2,16 @@
 
 #include <deki-editor/EditorExtension.h>
 #include <deki-editor/EditorTheme.h>
+#include <deki-editor/EditorUI.h>
+#include <deki-editor/IconsTabler.h>
 #include <deki-editor/EditorRegistry.h>
 #include <deki-editor/AssetDatabase.h>
 #include <deki-editor/AssetPipeline.h>
 #include <deki-editor/Localization.h>
 #include <imgui.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
+#include <cstdio>
 #include <string>
 #include <sstream>
 #include <vector>
@@ -61,15 +65,12 @@ public:
 
         auto& assets = data["assets"];
 
-        ImGui::Text(DekiEditor::Tr("Assets in pack: %d"), static_cast<int>(assets.size()));
-
-        // Estimated total size.
-        ImGui::SameLine();
-        ImGui::TextDisabled("%s", DekiEditor::Tr("(exported as single .pack file)"));
-
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
+        auto& ui = EditorUI::Get();
+        BeginPropertyContext();
+        char count[96];
+        std::snprintf(count, sizeof(count), DekiEditor::Tr("Assets in pack: %d"), static_cast<int>(assets.size()));
+        const std::string summary = std::string(count) + " " + DekiEditor::Tr("(exported as single .pack file)");
+        ui.Hint(summary.c_str());
 
         int removeIndex = -1;
         for (size_t i = 0; i < assets.size(); i++)
@@ -106,10 +107,11 @@ public:
                 displayName = guid.length() > 12 ? guid.substr(0, 12) + "..." : guid;
             }
 
-            ImGui::Text("  %s  [%s]", displayName.c_str(), type.c_str());
-
-            ImGui::SameLine(ImGui::GetContentRegionAvail().x - 20);
-            if (ImGui::SmallButton("X"))
+            // A row each: the asset's name, its type, and an x at the end
+            // that takes it out of the pack.
+            ui.PropertyRow(displayName.c_str());
+            ui.ValueText(type.c_str());
+            if (RemoveButton())
             {
                 removeIndex = static_cast<int>(i);
             }
@@ -123,27 +125,27 @@ public:
             modified = true;
         }
 
-        ImGui::Spacing();
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        // Drop zone for adding assets.
-        ImGui::TextUnformatted(DekiEditor::Tr("Drag assets here to add to pack:"));
-
-        ImVec2 dropSize(ImGui::GetContentRegionAvail().x, 60);
-        ImVec2 cursorPos = ImGui::GetCursorScreenPos();
+        // Drop zone for adding assets: lined up with the rows, a hairline box
+        // that takes the accent while hovered.
+        ui.Hint(DekiEditor::Tr("Drag assets here to add to pack:"));
+        const float dpi = ImGui::GetStyle().FontScaleDpi;
+        ImGui::SetCursorPosX(SectionAlignedCursorX());
+        const ImVec2 dropSize(ImGui::GetContentRegionAvail().x - Metrics::kInspectorRightPad * dpi, 60.0f * dpi);
+        const ImVec2 cursorPos = ImGui::GetCursorScreenPos();
         ImGui::InvisibleButton("##DropZone", dropSize);
+        const bool dropHovered = ImGui::IsItemHovered() || ImGui::GetDragDropPayload() != nullptr;
 
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        ImU32 borderColor = ImGui::IsItemHovered() ? IM_COL32(100, 180, 255, 200) : IM_COL32(128, 128, 128, 128);
-        drawList->AddRect(cursorPos, ImVec2(cursorPos.x + dropSize.x, cursorPos.y + dropSize.y), borderColor, 4.0f, 0,
-                          2.0f);
+        drawList->AddRect(cursorPos, ImVec2(cursorPos.x + dropSize.x, cursorPos.y + dropSize.y),
+                          ImGui::ColorConvertFloat4ToU32(dropHovered ? Palette::Accent : Palette::Line3), 4.0f * dpi, 0,
+                          1.0f);
 
         const char* dropText = DekiEditor::Tr("Drop Asset Here");
         ImVec2 textSize = ImGui::CalcTextSize(dropText);
         drawList->AddText(
             ImVec2(cursorPos.x + (dropSize.x - textSize.x) * 0.5f, cursorPos.y + (dropSize.y - textSize.y) * 0.5f),
-            IM_COL32(128, 128, 128, 200), dropText);
+            ImGui::ColorConvertFloat4ToU32(dropHovered ? Palette::Accent : Palette::Dim), dropText);
+        EndPropertyContext();
 
         // Adds an asset (GUID and path) to the pack.
         auto tryAddAsset = [&](const std::string& guid, const std::string& path)
@@ -237,6 +239,30 @@ public:
         }
 
         return modified;
+    }
+
+private:
+    /// A dim x at the right end of the row, red while hovered. Returns true
+    /// when clicked.
+    static bool RemoveButton()
+    {
+        const float dpi = ImGui::GetStyle().FontScaleDpi;
+        const float size = ImGui::GetFrameHeight();
+        const float right = ImGui::GetContentRegionMax().x - Metrics::kInspectorRightPad * dpi;
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - size));
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        const bool clicked = ImGui::InvisibleButton("##remove", ImVec2(size, size));
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered)
+        {
+            DekiEditor::Tooltip("%s", DekiEditor::Tr("Take it out of the pack"));
+        }
+        const ImVec2 iconSize = ImGui::CalcTextSize(ICON_TI_X);
+        ImGui::GetWindowDrawList()->AddText(
+            ImVec2(at.x + (size - iconSize.x) * 0.5f, at.y + (size - iconSize.y) * 0.5f),
+            ImGui::ColorConvertFloat4ToU32(hovered ? Palette::Red : Palette::Dim2), ICON_TI_X);
+        return clicked;
     }
 };
 

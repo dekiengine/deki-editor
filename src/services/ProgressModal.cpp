@@ -88,7 +88,7 @@ void DrawCardBody(const char* title, const char* phase, const char* detail, uint
         }
         ImGui::TextColored(Palette::Dim, "%s", elapsed);
         ImGui::Spacing();
-        ImGui::Separator();
+        FullBleedSeparator();
         ImGui::Spacing();
     }
 
@@ -169,13 +169,7 @@ void DrawCardBody(const char* title, const char* phase, const char* detail, uint
     if (cancelRequested)
     {
         ImGui::Spacing();
-        const float buttonW = 90.0f * dpi;
-        const float avail = ImGui::GetContentRegionAvail().x;
-        if (avail > buttonW)
-        {
-            ImGui::SetCursorPosX(ImGui::GetCursorPosX() + avail - buttonW);
-        }
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(buttonW, 0.0f)))
+        if (SchematicDialogButtons({ { "Cancel" } }) == 0)
         {
             *cancelRequested = true;
         }

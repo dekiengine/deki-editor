@@ -1090,7 +1090,7 @@ bool HierarchyPanel::DrawObjectNode(Deki::Object* obj, bool readOnly)
 
         // Visual indicator - only show line for reordering, highlight for parenting
         ImDrawList* drawList = ImGui::GetWindowDrawList();
-        ImU32 lineColor = IM_COL32(100, 149, 237, 255);  // Cornflower blue
+        const ImU32 lineColor = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Accent);
         float lineThickness = 2.0f;
 
         if (dropPos == DropPos::Above)
@@ -1104,7 +1104,7 @@ bool HierarchyPanel::DrawObjectNode(Deki::Object* obj, bool readOnly)
         else
         {
             // AsChild - draw a subtle highlight rectangle to indicate parenting
-            ImU32 highlightColor = IM_COL32(100, 149, 237, 50);  // Semi-transparent blue
+            const ImU32 highlightColor = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::AccentDim);
             drawList->AddRectFilled(itemMin, itemMax, highlightColor);
         }
 

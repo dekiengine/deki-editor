@@ -76,27 +76,12 @@ void CreateAssetDialog::Draw()
 
         bool canCreate = m_NewAssetName[0] != '\0' && handler != nullptr;
 
-        float availW = ImGui::GetContentRegionAvail().x;
-        const float gap = m_App->Dpi(8.0f);
-        const float btnW = (availW - gap) * 0.5f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(btnW, 0)))
+        const int clicked = SchematicDialogButtons({ { "Cancel" }, { "Create", DialogButton::Primary, canCreate } });
+        if (clicked == 0)
         {
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SameLine(0.0f, gap);
-
-        if (!canCreate)
-        {
-            ImGui::BeginDisabled();
-        }
-        ImGui::PushStyleColor(ImGuiCol_Button, Palette::AccentDim);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Accent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Accent);
-
-        if (ImGui::Button(TrLabel("Create"), ImVec2(btnW, 0)) || (enterPressed && canCreate))
+        if (clicked == 1 || (enterPressed && canCreate))
         {
             namespace fs = std::filesystem;
 
@@ -159,13 +144,6 @@ void CreateAssetDialog::Draw()
                 ImGui::CloseCurrentPopup();
             }
         }
-
-        ImGui::PopStyleColor(3);
-        if (!canCreate)
-        {
-            ImGui::EndDisabled();
-        }
-        ImGui::PopStyleVar();  // ButtonTextAlign
 
         EndSchematicModal();
     }

@@ -82,7 +82,7 @@ static void AddGameImage(ImDrawList* drawList, uint32_t texture, const FittedRec
 {
     drawList->PushClipRect(fit.clipMin, fit.clipMax, true);
     EditorTexture::AddImageNearest(drawList, texture, fit.p1, fit.p2);
-    drawList->AddRect(fit.p1, fit.p2, IM_COL32(100, 100, 100, 255), 0.0f, 0, 1.0f);
+    drawList->AddRect(fit.p1, fit.p2, ImGui::ColorConvertFloat4ToU32(Palette::Line3), 0.0f, 0, 1.0f);
     drawList->PopClipRect();
 }
 
@@ -449,13 +449,13 @@ void PlayViewPanel::Draw()
             const ImVec2 p1 = fit.p1, p2 = fit.p2;
             const float texScreenW = p2.x - p1.x, texScreenH = p2.y - p1.y;
 
-            drawList->AddRect(p1, p2, IM_COL32(100, 100, 100, 255), 0.0f, 0, 1.0f);
+            drawList->AddRect(p1, p2, ImGui::ColorConvertFloat4ToU32(Palette::Line3), 0.0f, 0, 1.0f);
 
             const char* msg = Tr("No render pipeline configured");
             ImVec2 textSize = ImGui::CalcTextSize(msg);
             float tx = p1.x + (texScreenW - textSize.x) * 0.5f;
             float ty = p1.y + (texScreenH - textSize.y) * 0.5f;
-            drawList->AddText(ImVec2(tx, ty), IM_COL32(255, 200, 100, 255), msg);
+            drawList->AddText(ImVec2(tx, ty), ImGui::ColorConvertFloat4ToU32(Palette::Amber), msg);
         }
 
         ImGui::InvisibleButton("PlayViewCanvas", availSize);
@@ -548,7 +548,7 @@ void PlayViewPanel::Draw()
                     char resInfo[64];
                     snprintf(resInfo, sizeof(resInfo), "%dx%d", vpW, vpH);
                     drawList->AddText(ImVec2(m_CanvasTopLeft.x + 10, m_CanvasTopLeft.y + 10),
-                                      IM_COL32(200, 200, 200, 200), resInfo);
+                                      ImGui::ColorConvertFloat4ToU32(Palette::Dim), resInfo);
                 }
             }
         }
@@ -591,13 +591,13 @@ void PlayViewPanel::Draw()
         AddGameImage(drawList, playTexId, fit);
 
         const char* status = m_App->IsPlaying() ? Tr("PLAYING") : Tr("PAUSED");
-        ImU32 statusColor = m_App->IsPlaying() ? IM_COL32(0, 255, 0, 200) : IM_COL32(255, 255, 0, 200);
+        const ImU32 statusColor = ImGui::ColorConvertFloat4ToU32(m_App->IsPlaying() ? Palette::Green : Palette::Amber);
         drawList->AddText(ImVec2(m_CanvasTopLeft.x + 10, m_CanvasTopLeft.y + 10), statusColor, status);
 
         char resInfo[64];
         snprintf(resInfo, sizeof(resInfo), "%dx%d", playW, playH);
-        drawList->AddText(ImVec2(m_CanvasTopLeft.x + 10, m_CanvasTopLeft.y + 25), IM_COL32(200, 200, 200, 200),
-                          resInfo);
+        drawList->AddText(ImVec2(m_CanvasTopLeft.x + 10, m_CanvasTopLeft.y + 25),
+                          ImGui::ColorConvertFloat4ToU32(Palette::Dim), resInfo);
 
         // REC indicator while capturing frames (F9 toggles it)
         auto* captureService = m_App->GetFrameCaptureService();
@@ -606,11 +606,11 @@ void PlayViewPanel::Draw()
             float recX = m_CanvasTopLeft.x + availSize.x - 70;
             float recY = m_CanvasTopLeft.y + 10;
 
-            drawList->AddCircleFilled(ImVec2(recX, recY + 6), 6, IM_COL32(255, 0, 0, 255));
+            drawList->AddCircleFilled(ImVec2(recX, recY + 6), 6, ImGui::ColorConvertFloat4ToU32(Palette::Red));
 
             char recText[32];
             snprintf(recText, sizeof(recText), "REC %d", captureService->GetFrameCount());
-            drawList->AddText(ImVec2(recX + 10, recY), IM_COL32(255, 255, 255, 255), recText);
+            drawList->AddText(ImVec2(recX + 10, recY), ImGui::ColorConvertFloat4ToU32(Palette::Fg), recText);
         }
 
         ImGui::InvisibleButton("PlayViewCanvas", availSize);

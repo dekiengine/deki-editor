@@ -160,7 +160,7 @@ void ActivityPanel::Draw()
         float cardHeight = lineH * 2.0f + 4.0f + cardPadY * 2.0f;
         ImDrawList* drawList = ImGui::GetWindowDrawList();
 
-        ImU32 bgColor = proc.expanded ? IM_COL32(50, 55, 60, 255) : IM_COL32(40, 42, 45, 255);
+        const ImU32 bgColor = ImGui::ColorConvertFloat4ToU32(proc.expanded ? Palette::Line2 : Palette::Bg2);
         drawList->AddRectFilled(cardPos, ImVec2(cardPos.x + cardWidth, cardPos.y + cardHeight), bgColor, 4.0f);
 
         // Clicking the card expands or collapses its log.
@@ -190,9 +190,11 @@ void ActivityPanel::Draw()
             float cancelY = cardPos.y + (cardHeight - cancelBtnSize) * 0.5f;
 
             ImGui::SetCursorScreenPos(ImVec2(cancelX, cancelY));
-            ImGui::PushStyleColor(ImGuiCol_Button, IM_COL32(0, 0, 0, 0));
-            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, IM_COL32(80, 30, 30, 255));
-            ImGui::PushStyleColor(ImGuiCol_ButtonActive, IM_COL32(120, 40, 40, 255));
+            // Clear at rest, the theme's red, faint, under the pointer.
+            const ImVec4 red = Palette::Red;
+            ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(red.x, red.y, red.z, 0.0f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonHovered, ImVec4(red.x, red.y, red.z, 0.25f));
+            ImGui::PushStyleColor(ImGuiCol_ButtonActive, ImVec4(red.x, red.y, red.z, 0.4f));
             if (ImGui::Button("##cancel", ImVec2(cancelBtnSize, cancelBtnSize)))
             {
                 if (proc.onCancel)

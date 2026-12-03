@@ -91,7 +91,7 @@ void Bar(ImDrawList* dl, ImVec2 a, ImVec2 b, ImU32 fill, const std::string& name
     {
         dl->PushClipRect(ImVec2(a.x + inset, a.y), ImVec2(b.x - inset, b.y), true);
         const float y = a.y + (b.y - a.y - ImGui::GetTextLineHeight()) * 0.5f;
-        dl->AddText(ImVec2(a.x + inset, y), IM_COL32(20, 20, 24, 255), name.c_str());
+        dl->AddText(ImVec2(a.x + inset, y), ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Bg), name.c_str());
         dl->PopClipRect();
     }
 }
@@ -215,13 +215,14 @@ void ProfilerPanel::DrawTimeline(const FrameData& frame, float frameBudgetMs)
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImU32 dim = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Dim);
-    const ImU32 grid = IM_COL32(255, 255, 255, 14);
+    const ImU32 grid = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Line);
+    const ImU32 track = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Bg2);
     const float rowsTop = origin.y + axisH;
     const float lanesTop = rowsTop + cpuRows * rowH + gap;
-    dl->AddRectFilled(ImVec2(trackMin.x, rowsTop), ImVec2(trackMax.x, rowsTop + cpuRows * rowH),
-                      IM_COL32(255, 255, 255, 5), m_App->Dpi(3.0f));
-    dl->AddRectFilled(ImVec2(trackMin.x, lanesTop), ImVec2(trackMax.x, lanesTop + laneRows * rowH),
-                      IM_COL32(255, 255, 255, 5), m_App->Dpi(3.0f));
+    dl->AddRectFilled(ImVec2(trackMin.x, rowsTop), ImVec2(trackMax.x, rowsTop + cpuRows * rowH), track,
+                      m_App->Dpi(3.0f));
+    dl->AddRectFilled(ImVec2(trackMin.x, lanesTop), ImVec2(trackMax.x, lanesTop + laneRows * rowH), track,
+                      m_App->Dpi(3.0f));
 
     // Labels.
     const float textH = ImGui::GetTextLineHeight();
@@ -276,7 +277,7 @@ void ProfilerPanel::DrawTimeline(const FrameData& frame, float frameBudgetMs)
                 continue;  // and everything inside it
             }
             x1 = std::max(x1, x0 + 1.0f);
-            const ImU32 fill = e->isIdleTime ? IM_COL32(110, 110, 110, 110)
+            const ImU32 fill = e->isIdleTime ? ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Line3)
                                              : Darker(ProfilerCategoryColor(e->category), depth * 0.07f);
             Bar(dl, ImVec2(x0, y0), ImVec2(x1, y1), fill, e->name, inset);
             if (hovered && mouse.x >= x0 && mouse.x < x1 && mouse.y >= y0 && mouse.y < y1)

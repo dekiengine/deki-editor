@@ -44,7 +44,6 @@ void RenameDialog::Draw()
 
     if (BeginSchematicModal(TrLabel("Rename Asset"), 440.0f))
     {
-        EditorApp* app = m_Browser->GetApp();
         const auto& entries = m_Browser->GetEntries();
 
         if (m_RenameIndex < 0 || m_RenameIndex >= static_cast<int>(entries.size()))
@@ -77,39 +76,17 @@ void RenameDialog::Draw()
 
         bool canRename = m_RenameBuffer[0] != '\0';
 
-        float availW = ImGui::GetContentRegionAvail().x;
-        const float gap = app->Dpi(8.0f);
-        const float btnW = (availW - gap) * 0.5f;
-
-        ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.5f, 0.5f));
-        if (ImGui::Button(TrLabel("Cancel"), ImVec2(btnW, 0)))
+        const int clicked = SchematicDialogButtons({ { "Cancel" }, { "Rename", DialogButton::Primary, canRename } });
+        if (clicked == 0)
         {
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::SameLine(0.0f, gap);
-
-        if (!canRename)
-        {
-            ImGui::BeginDisabled();
-        }
-        ImGui::PushStyleColor(ImGuiCol_Button, Palette::AccentDim);
-        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, Palette::Accent);
-        ImGui::PushStyleColor(ImGuiCol_ButtonActive, Palette::Accent);
-
-        if (ImGui::Button(TrLabel("Rename"), ImVec2(btnW, 0)) || (enterPressed && canRename))
+        if (clicked == 1 || (enterPressed && canRename))
         {
             m_Browser->RenameAssetWithData(entry.path, m_RenameBuffer);
             m_Browser->NavigateTo(m_Browser->GetCurrentPath());  // Refresh
             ImGui::CloseCurrentPopup();
         }
-
-        ImGui::PopStyleColor(3);
-        if (!canRename)
-        {
-            ImGui::EndDisabled();
-        }
-        ImGui::PopStyleVar();  // ButtonTextAlign
 
         EndSchematicModal();
     }

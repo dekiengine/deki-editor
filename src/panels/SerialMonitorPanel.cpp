@@ -227,7 +227,7 @@ void SerialMonitorPanel::DrawOutput()
         ImVec2 textSize = ImGui::CalcTextSize(displayText.c_str());
         float rowHeight = textSize.y + ImGui::GetStyle().ItemSpacing.y;
 
-        ImU32 bgColor = (lineIndex % 2 == 0) ? IM_COL32(40, 40, 40, 255) : IM_COL32(50, 50, 50, 255);
+        const ImU32 bgColor = ImGui::ColorConvertFloat4ToU32(lineIndex % 2 == 0 ? Palette::Bg : Palette::Bg2);
 
         ImGui::GetWindowDrawList()->AddRectFilled(cursorPos, ImVec2(cursorPos.x + availWidth, cursorPos.y + rowHeight),
                                                   bgColor);

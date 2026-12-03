@@ -1,40 +1,32 @@
 #include "ProfilerPanel.h"
 #include "services/ProfilingService.h"
 #include "imgui.h"
+#include <deki-editor/EditorTheme.h>
+#include <deki-editor/EditorUI.h>
+#include <deki-editor/IconsTabler.h>
 #include <deki-editor/Localization.h>
 #include <vector>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace DekiEditor
 {
 
 uint32_t ProfilerPanel::GetColorForEvent(const ProfileEvent* event, int depth)
 {
-    // The hue comes from a hash of the name, so an event keeps its colour
-    // across frames.
-    uint32_t hash = 0;
-    for (char c : event->name)
-    {
-        hash = hash * 31 + c;
-    }
-
-    float hue = (hash % 360) / 360.0f;
-    float sat = 0.6f + (depth % 3) * 0.1f;
-    float val = 0.9f - depth * 0.05f;
-    val = std::max(val, 0.5f);
-
-    float r, g, b;
-    ImGui::ColorConvertHSVtoRGB(hue, sat, val, r, g, b);
-
-    return IM_COL32(static_cast<int>(r * 255), static_cast<int>(g * 255), static_cast<int>(b * 255), 255);
+    // The category's colour, as the Timeline draws it: a little darker each
+    // level down, so nested bars stand apart.
+    ImVec4 c = ImGui::ColorConvertU32ToFloat4(ProfilerCategoryColor(event->category));
+    const float keep = 1.0f - std::min(depth * 0.07f, 0.5f);
+    return ImGui::ColorConvertFloat4ToU32(ImVec4(c.x * keep, c.y * keep, c.z * keep, c.w));
 }
 
 void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs)
 {
     if (!root || root->children.empty())
     {
-        ImGui::TextDisabled("%s", Tr("No data for flame graph"));
+        DekiEditor::EmptyStateText(Tr("No data for flame graph"));
         return;
     }
 
@@ -53,7 +45,7 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
 
     if (frameTimeUs <= 0)
     {
-        ImGui::TextDisabled("%s", Tr("No timing data"));
+        DekiEditor::EmptyStateText(Tr("No timing data"));
         return;
     }
 
@@ -62,28 +54,28 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
     float barHeight = fontSize + 10.0f;
     float spacing = 3.0f;
 
-    // Zoom controls
-    ImGui::TextUnformatted(Tr("Zoom:"));
-    ImGui::SameLine();
-    if (ImGui::Button("-"))
+    // Zoom, in the panel's toolbar style, and what the graph spans.
+    auto& ui = EditorUI::Get();
+    ui.BeginToolbar();
+    if (ui.ToolbarIconButton("##zoomout", ICON_TI_ZOOM_OUT, Tr("Zoom out"), m_FlameGraphZoom > 0.5f))
     {
         m_FlameGraphZoom = std::max(0.5f, m_FlameGraphZoom / 1.5f);
     }
-    ImGui::SameLine();
-    if (ImGui::Button("+"))
+    if (ui.ToolbarIconButton("##zoomin", ICON_TI_ZOOM_IN, Tr("Zoom in"), m_FlameGraphZoom < 10.0f))
     {
         m_FlameGraphZoom = std::min(10.0f, m_FlameGraphZoom * 1.5f);
     }
-    ImGui::SameLine();
-    if (ImGui::Button(TrLabel("Reset")))
+    if (ui.ToolbarButton(Tr("Reset"), m_FlameGraphZoom != 1.0f || m_FlameGraphScrollX != 0.0f))
     {
         m_FlameGraphZoom = 1.0f;
         m_FlameGraphScrollX = 0.0f;
     }
-    ImGui::SameLine();
-    ImGui::Text("%.1fx", m_FlameGraphZoom);
-    ImGui::SameLine();
-    ImGui::TextDisabled(Tr("| Frame: %.2f ms"), frameTimeUs / 1000.0);
+    ui.EndToolbar();
+    char summary[96];
+    std::snprintf(summary, sizeof(summary), Tr("Zoom %.1fx   Frame %.2f ms"), m_FlameGraphZoom, frameTimeUs / 1000.0);
+    DekiEditor::EmptyStateText(summary);
+    ImGui::Dummy(ImVec2(0.0f, ImGui::GetStyle().FontScaleDpi * 6.0f));
+    availWidth = ImGui::GetContentRegionAvail().x;
 
     float contentWidth = availWidth * m_FlameGraphZoom;
     double pixelsPerUs = contentWidth / frameTimeUs;
@@ -156,7 +148,7 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
             float y2 = y1 + barHeight;
 
             uint32_t color = GetColorForEvent(event, depth);
-            uint32_t borderColor = IM_COL32(40, 40, 40, 255);
+            const uint32_t borderColor = ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Bg);
 
             drawList->AddRectFilled(ImVec2(x1, y1), ImVec2(x2, y2), color);
             if (w > 3.0f)
@@ -169,7 +161,8 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
             {
                 float textY = y1 + (barHeight - fontSize) * 0.5f;
                 ImGui::PushClipRect(ImVec2(x1 + 3, y1), ImVec2(x2 - 3, y2), true);
-                drawList->AddText(ImVec2(x1 + 4, textY), IM_COL32(255, 255, 255, 255), event->name.c_str());
+                drawList->AddText(ImVec2(x1 + 4, textY), ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Bg),
+                                  event->name.c_str());
                 ImGui::PopClipRect();
             }
 
@@ -177,7 +170,8 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
             if (mousePos.x >= x1 && mousePos.x < x2 && mousePos.y >= y1 && mousePos.y < y2)
             {
                 m_HoveredEvent = event;
-                drawList->AddRect(ImVec2(x1, y1), ImVec2(x2, y2), IM_COL32(255, 255, 255, 200), 0, 0, 2.0f);
+                drawList->AddRect(ImVec2(x1, y1), ImVec2(x2, y2),
+                                  ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Fg), 0, 0, 2.0f);
             }
 
             // Children are pushed in reverse so they pop left to right. Each
@@ -203,26 +197,22 @@ void ProfilerPanel::DrawFlameGraph(const ProfileEvent* root, double activeTimeMs
 
     if (m_HoveredEvent)
     {
-        ImGui::BeginTooltip();
-        double eventMs = m_HoveredEvent->durationUs / 1000.0;
-        float percent = activeTimeMs > 0 ? static_cast<float>(eventMs / activeTimeMs * 100.0) : 0.0f;
-
-        ImGui::Text("%s", m_HoveredEvent->name.c_str());
-        ImGui::Separator();
-        ImGui::Text(Tr("Duration: %.3f ms"), eventMs);
-        ImGui::Text(Tr("Frame %%: %.1f%%"), percent);
-
-        if (!m_HoveredEvent->children.empty())
+        const double eventMs = m_HoveredEvent->durationUs / 1000.0;
+        const float percent = activeTimeMs > 0 ? static_cast<float>(eventMs / activeTimeMs * 100.0) : 0.0f;
+        double childrenMs = 0;
+        for (const auto& child : m_HoveredEvent->children)
         {
-            double childrenMs = 0;
-            for (const auto& child : m_HoveredEvent->children)
-            {
-                childrenMs += child->durationUs / 1000.0;
-            }
-            ImGui::Text(Tr("Self: %.3f ms"), eventMs - childrenMs);
+            childrenMs += child->durationUs / 1000.0;
         }
-
-        ImGui::EndTooltip();
+        if (m_HoveredEvent->children.empty())
+        {
+            DekiEditor::Tooltip(Tr("%s\n%.3f ms, %.1f%% of the frame"), m_HoveredEvent->name.c_str(), eventMs, percent);
+        }
+        else
+        {
+            DekiEditor::Tooltip(Tr("%s\n%.3f ms, %.1f%% of the frame\n%.3f ms in itself"), m_HoveredEvent->name.c_str(),
+                                eventMs, percent, eventMs - childrenMs);
+        }
     }
 }
 
