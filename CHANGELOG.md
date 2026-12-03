@@ -71,7 +71,9 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   (Mali, Adreno, PowerVR) runs twice as fast and keeps in half the registers.
   Desktop OpenGL has no precisions and runs them as `float`. Use it for
   colours, light, normals and weights, not for positions, distances or
-  texture coordinates. Shaders compile again the first time a project opens.
+  texture coordinates. Write a half vector's constants with an `h`
+  (`half3(0.5h, 0.5h, 0.5h)`): plain ones warn that a float becomes a half.
+  Shaders compile again the first time a project opens.
 
 ### Changed
 - Compiled shaders take `min`, `max` and `clamp` as GLSL has them, without
