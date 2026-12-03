@@ -75,8 +75,9 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   (`half3(0.5h, 0.5h, 0.5h)`): plain ones warn that a float becomes a half.
   Shaders compile again the first time a project opens.
 - Shaders compile again the first time a project opens
-  (`kShaderCompileVersion` 15): deki-3d's mesh use reads the shadow maps at
-  places worked out at a triangle's corners.
+  (`kShaderCompileVersion` 16): deki-3d's mesh use reads the shadow maps at
+  places worked out at a triangle's corners, and map 2 only for a light
+  that casts into it.
 
 ### Changed
 - Compiled shaders take `min`, `max` and `clamp` as GLSL has them, without
