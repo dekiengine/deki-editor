@@ -74,6 +74,9 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   texture coordinates. Write a half vector's constants with an `h`
   (`half3(0.5h, 0.5h, 0.5h)`): plain ones warn that a float becomes a half.
   Shaders compile again the first time a project opens.
+- Shaders compile again the first time a project opens
+  (`kShaderCompileVersion` 15): deki-3d's mesh use reads the shadow maps at
+  places worked out at a triangle's corners.
 
 ### Changed
 - Compiled shaders take `min`, `max` and `clamp` as GLSL has them, without
