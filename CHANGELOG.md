@@ -66,6 +66,12 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 - The `set_build_feature` tool turns a package feature on, off or back to
   Auto for a project's device builds (settings/build.json), as the Package
   Manager's switch does.
+- **`half` in shaders is 16-bit math.** A shader's `half`, `half3` and the
+  rest compile to OpenGL ES's `mediump`, which a GPU with 16-bit arithmetic
+  (Mali, Adreno, PowerVR) runs twice as fast and keeps in half the registers.
+  Desktop OpenGL has no precisions and runs them as `float`. Use it for
+  colours, light, normals and weights, not for positions, distances or
+  texture coordinates. Shaders compile again the first time a project opens.
 
 ### Changed
 - Compiled shaders take `min`, `max` and `clamp` as GLSL has them, without
