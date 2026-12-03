@@ -35,7 +35,7 @@ constexpr int kSceneCompileVersion = 2;
 
 // Bump when the shader compiler (ShaderCompiler.h) makes different code for
 // the same source, so every project compiles its shaders again.
-constexpr int kShaderCompileVersion = 12;  // 12: the colour grade, uCloudThrough; 11: the mirror image (uMirror); 10: light in one piece without shadows; 9: uVariant; 8: the frame before (uLastFrame); 7: wet and snowy surfaces; 6: sky and ground ambient, cloud shade; 5: haze in the mesh use; 4: uTextureArray; 3: "mesh-cutout"; 2: min, max and clamp without NaN checks
+constexpr int kShaderCompileVersion = 13;  // 13: the sun's far shadow map (uShadowMaps 3); 12: the colour grade, uCloudThrough; 11: the mirror image (uMirror); 10: light in one piece without shadows; 9: uVariant; 8: the frame before (uLastFrame); 7: wet and snowy surfaces; 6: sky and ground ambient, cloud shade; 5: haze in the mesh use; 4: uTextureArray; 3: "mesh-cutout"; 2: min, max and clamp without NaN checks
 
 class AssetPipeline;
 
