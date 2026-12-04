@@ -559,6 +559,10 @@ deki_add_package_tests(deki-tiledmapeditor-integration TARGET DekiTiledMapTests
 # keeps the tween components and their codegen out of this target.
 deki_add_package_tests(deki-tween TARGET DekiTweenTests SOURCES Easing.cpp)
 
+# Which tufts stand is a free function in one .cpp, the sums of grass.shader
+# done on the CPU; the component that draws them stays out of this target.
+deki_add_package_tests(deki-grass TARGET DekiGrassTests SOURCES GrassStand.cpp)
+
 # The graph queries and the compiled-blob loader are in NodeGraphData.cpp;
 # the loader needs NodeFactory to resolve node types out of a blob.
 deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
