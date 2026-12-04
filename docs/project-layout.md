@@ -27,7 +27,8 @@ generated state goes bad.
 ```
 
 `platforms/` holds one directory per build target, including the ones copied in from a
-package: see [platforms.md](platforms.md).
+package, each with the settings and scene values that target alone has: see
+[platforms.md](platforms.md).
 
 Everything under `generated/` is disposable. That is why the project `.gitignore` is one line
 rather than an inventory: an inventory drifts, and it did - it listed a `build_refl/` that nothing

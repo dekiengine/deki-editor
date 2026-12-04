@@ -2,6 +2,7 @@
 
 #include "IPanel.h"
 #include <cstddef>
+#include <map>
 #include <vector>
 #include <string>
 
@@ -35,6 +36,13 @@ private:
     std::vector<std::string> m_PipelineGuids;
     size_t m_ScannedAssetCount = static_cast<size_t>(-1);
     float m_ScanAge = 1.0e9f;
+
+    // What each platform changes in each settings section, a line for each
+    // platform ("RG40XX H: relief = false"), from the platforms' own files
+    // (PlatformSettings.h). Read again every two seconds.
+    void RefreshPlatformValues(Project* project);
+    std::map<std::string, std::vector<std::string>> m_PlatformValues;  // by section
+    float m_PlatformValuesAge = 1.0e9f;
 
     // The Name field: what is typed, the project name it was filled from, and
     // why the last name typed was refused.

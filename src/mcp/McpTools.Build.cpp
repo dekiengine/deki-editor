@@ -14,6 +14,7 @@
 #include "McpToolRegistry.h"
 #include "../EditorApp.h"
 #include "../core/Project.h"
+#include "../core/PlatformSceneValues.h"
 #include "../services/FirmwareBuildService.h"
 #include "../panels/ActivityPanel.h"
 #include "../services/DeviceScreenshot.h"
@@ -1169,6 +1170,137 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
               }
 
               return { { "scene", rel }, { "objectId", wantedId }, { "requires", needs } };
+          } });
+
+    // A platform's own value for a property of a scene's object, kept in the
+    // project's platforms/<platform id>/scenes.json and laid over
+    // the scene when that platform's build compiles it. Neither the scene
+    // file nor the loaded scene changes.
+    registry.Register(
+        { "set_platform_property",
+          "Give one platform its own value for a property of an object's component in a scene (Terrain "
+          "pixelError 5 on a handheld, 3 everywhere else), so targets of different strength share one scene. "
+          "That platform's builds use it; the scene file, the editor and every other platform keep the scene's "
+          "value. A null value takes the platform's own value away.",
+          { { "type", "object" },
+            { "required",
+              nlohmann::json::array({ "platform_id", "object_id", "component_type", "property_name", "value" }) },
+            { "properties",
+              { { "platform_id", { { "type", "string" }, { "description", "Platform that gets the value" } } },
+                { "scene_path",
+                  { { "type", "string" },
+                    { "description", "Scene file, relative to the project (default: the open scene)" } } },
+                { "object_id", { { "type", "integer" }, { "description", "Object id, as shown by list_objects" } } },
+                { "component_type",
+                  { { "type", "string" },
+                    { "description", "Component type, its full name (DekiTerrain::TerrainComponent)" } } },
+                { "property_name", { { "type", "string" }, { "description", "Property of the component" } } },
+                { "value", { { "description", "The platform's value, as a scene file holds one; null clears" } } },
+                { "project_path",
+                  { { "type", "string" }, { "description", "Project directory (default: the open project)" } } } } } },
+          [editor](const nlohmann::json& args) -> nlohmann::json
+          {
+              namespace fs = std::filesystem;
+              const std::string path = ResolveProjectPath(editor, args);
+              if (path.empty())
+              {
+                  throw std::runtime_error("no project");
+              }
+              const std::string platformId = args.value("platform_id", "");
+              ProjectPlatformsScope platforms(editor, path);
+              if (!PlatformRegistry::Instance().GetPlatform(platformId))
+              {
+                  throw std::runtime_error("no platform '" + platformId +
+                                           "' in this project, its packages or the installed board packs");
+              }
+
+              // The scene: the one named, else the one open.
+              fs::path scenePath = args.value("scene_path", "");
+              if (scenePath.empty())
+              {
+                  scenePath = editor->GetCurrentScenePath();
+              }
+              if (scenePath.empty())
+              {
+                  throw std::runtime_error("set_platform_property needs a scene_path: no scene is open");
+              }
+              if (scenePath.is_relative())
+              {
+                  scenePath = fs::path(path) / scenePath;
+              }
+              std::error_code ec;
+              if (!fs::is_regular_file(scenePath, ec))
+              {
+                  throw std::runtime_error("no scene at " + scenePath.string());
+              }
+              const std::string rel = fs::relative(scenePath, path, ec).generic_string();
+              auto* pipeline = editor->GetAssetPipeline();
+              const AssetInfo* info = pipeline ? pipeline->GetAssetInfo(rel) : nullptr;
+              if (!info || info->guid.empty())
+              {
+                  throw std::runtime_error(rel + " is not one of the project's assets");
+              }
+
+              PlatformSceneValues::Place place;
+              place.sceneGuid = info->guid;
+              place.scenePath = rel;
+              place.objectId = args.value("object_id", static_cast<int64_t>(-1));
+              place.componentType = args.value("component_type", "");
+              place.property = args.value("property_name", "");
+
+              std::string why;
+              if (args["value"].is_null())
+              {
+                  if (!PlatformSceneValues::Clear(path, platformId, place, why))
+                  {
+                      throw std::runtime_error(why);
+                  }
+              }
+              else
+              {
+                  // The object and its component have to be in the scene: a
+                  // value for something that is not there would never be used.
+                  nlohmann::json scene;
+                  {
+                      std::ifstream in(scenePath);
+                      in >> scene;
+                  }
+                  nlohmann::json wanted;
+                  wanted[std::to_string(place.objectId)]["components"][place.componentType][place.property] =
+                      args["value"];
+                  std::vector<std::string> notes;
+                  PlatformSceneValues::Apply(scene, wanted, notes);
+                  if (!notes.empty())
+                  {
+                      throw std::runtime_error("in " + rel + ", " + notes.front());
+                  }
+                  // Its name, for whoever reads the file.
+                  std::function<void(const nlohmann::json&)> visit = [&](const nlohmann::json& objects)
+                  {
+                      for (const auto& object : objects)
+                      {
+                          if (object.value("id", static_cast<int64_t>(-1)) == place.objectId)
+                          {
+                              place.objectName = object.value("name", "");
+                          }
+                          if (object.contains("children"))
+                          {
+                              visit(object["children"]);
+                          }
+                      }
+                  };
+                  visit(scene["objects"]);
+                  if (!PlatformSceneValues::Set(path, platformId, place, args["value"], why))
+                  {
+                      throw std::runtime_error(why);
+                  }
+              }
+              const nlohmann::json own = PlatformSceneValues::ValuesFor(path, platformId, place.sceneGuid);
+              const std::string id = std::to_string(place.objectId);
+              return { { "platform", platformId },
+                       { "scene", rel },
+                       { "objectId", place.objectId },
+                       { "own", own.contains(id) ? own[id] : nlohmann::json::object() } };
           } });
 
     registry.Register(

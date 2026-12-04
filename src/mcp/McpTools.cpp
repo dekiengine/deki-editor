@@ -5,6 +5,8 @@
 #include "../EditorApp.h"
 #include <deki-editor/CommandHistory.h>
 #include "../core/Commands.h"
+#include "../core/PlatformSettings.h"
+#include <deki-editor/build/PlatformConfig.h>
 #include <deki/Scene.h>
 #include <deki/Object.h>
 #include <deki/Component.h>
@@ -1362,14 +1364,19 @@ void RegisterAllTools(McpToolRegistry& registry, EditorApp* editor)
         { "set_project_setting",
           "Set a project setting: a property of one of the Project Settings sections (e.g. "
           "section \"Core\", property \"targetFps\"), then save the project. The value is in the form a "
-          "settings file holds: an enum by name (or its stored number).",
+          "settings file holds: an enum by name (or its stored number). With platform_id, the value is that "
+          "platform's own (platforms/<platform id>/settings/): its builds use it and every other platform keeps "
+          "the project's; a null value there gives the platform the project's value again.",
           { { "type", "object" },
             { "properties",
               { { "section",
                   { { "type", "string" },
                     { "description", "Settings section, as the Project Settings panel names it" } } },
                 { "property", { { "type", "string" }, { "description", "Property name within the section" } } },
-                { "value", { { "description", "New value (type depends on the property)" } } } } },
+                { "value", { { "description", "New value (type depends on the property)" } } },
+                { "platform_id",
+                  { { "type", "string" },
+                    { "description", "Set the value for this platform alone (default: for the project)" } } } } },
             { "required", nlohmann::json::array({ "section", "property", "value" }) } },
           [editor](const nlohmann::json& args) -> nlohmann::json
           {
@@ -1380,6 +1387,30 @@ void RegisterAllTools(McpToolRegistry& registry, EditorApp* editor)
               }
 
               const std::string section = args["section"].get<std::string>();
+              // A platform's own value goes in its own file; the project's
+              // value, the registry's, stays as it is.
+              const std::string platformId = args.value("platform_id", "");
+              if (!platformId.empty())
+              {
+                  if (!PlatformRegistry::Instance().GetPlatform(platformId))
+                  {
+                      throw std::runtime_error("no platform '" + platformId + "'");
+                  }
+                  const std::string property = args["property"].get<std::string>();
+                  std::string why;
+                  const bool cleared = args["value"].is_null();
+                  const bool done =
+                      cleared ? PlatformSettings::Clear(project->GetPath(), platformId, section, property, why)
+                              : PlatformSettings::Set(project->GetPath(), platformId, section, property, args["value"],
+                                                      why);
+                  if (!done)
+                  {
+                      throw std::runtime_error(why);
+                  }
+                  return { { "platform", platformId },
+                           { "section", section },
+                           { "own", PlatformSettings::Values(project->GetPath(), platformId, section) } };
+              }
               const Deki::SettingsTypeInfo* info = nullptr;
               std::string known;
               for (const auto& entry : Deki::SettingsRegistry::Instance().GetAll())

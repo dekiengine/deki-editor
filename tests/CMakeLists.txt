@@ -96,6 +96,8 @@ set(TEST_SOURCES
     services/ProjectUpgradeTests.cpp
     services/ProjectChecksTests.cpp
     core/ProjectSettingsFilesTests.cpp
+    core/PlatformSettingsTests.cpp
+    core/PlatformSceneValuesTests.cpp
     core/RemoveTreeTests.cpp
     core/RenamedComponentRefTests.cpp
     core/AutoSetupPhaseTests.cpp

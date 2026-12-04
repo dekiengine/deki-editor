@@ -5,6 +5,7 @@
 #include <unordered_set>
 #include <unordered_map>
 #include <vector>
+#include <map>
 #include <set>
 #include <deki-editor/AssetData.h>      // BakedFontGuid
 #include <deki/Guid.h>                  // an Any Size font's GUID, as deki-2d makes it
@@ -222,6 +223,12 @@ private:
 
     void WriteProjectSettings(const std::string& storagePath);
 
+    /// The file this export compiles the scene `absolutePath` (guid `guid`)
+    /// from: a copy with the target platform's own values laid over it
+    /// (PlatformSceneValues.h), written in the project's cache; the scene
+    /// itself where the platform changes nothing in it.
+    std::string SceneForTarget(const std::string& absolutePath, const std::string& guid);
+
     // The file whose bytes ship for this asset: its version for the export
     // target when there is one and the asset type can encode it, else the
     // editor cache. Empty when neither exists.
@@ -235,6 +242,9 @@ private:
     std::vector<std::string> m_Warnings;
     std::set<std::string> m_TargetCapabilities;
     AssetExportTarget m_Target;
+    // A scene's path to its copy with the target platform's values, for the
+    // scenes this export made one for (SceneForTarget).
+    std::map<std::string, std::string> m_PlatformScenes;
     bool m_HasTarget = false;
     // Assets whose encoder failed this export, already listed as problems.
     std::unordered_set<std::string> m_EncodeFailed;

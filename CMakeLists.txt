@@ -549,6 +549,9 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/commands/InstanceCommands.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/commands/HistoryGuards.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/SettingsOwnership.cpp
+    # PlatformSettingsTests: a platform's own values for project settings.
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/PlatformSettings.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/core/PlatformSceneValues.cpp
     # ProjectSettingsFilesTests: how a project reads its settings files.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/core/Project.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/PackageLoader.cpp
@@ -693,6 +696,8 @@ set(EDITOR_SOURCES
     src/panels/asset_browser/DeleteConfirmDialog.cpp
     src/panels/asset_browser/RenameDialog.cpp
     src/core/SettingsOwnership.h
+    src/core/PlatformSettings.h
+    src/core/PlatformSceneValues.h
     src/core/Project.h
     src/core/Commands.h
     src/core/EditorSelection.h

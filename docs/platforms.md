@@ -226,6 +226,60 @@ If the package is removed, the platform stays and still builds. The line reads
 Deleting an adopted platform puts it back on offer; choosing it again copies the package's
 current version in.
 
+## A device's own settings
+
+Packages offer what can be turned off or down as ordinary project settings, one for each
+thing: Terrain's **Photos** and **Relief**, Rendering's **Redraw Changes**, Core's
+**Target FPS**. The project holds one value of each for every target. A device that needs
+another value has it in files of its own, in its platform directory, laid out as the project's
+`settings/` is:
+
+```
+platforms/anbernic_rg40xx_h/
+├── anbernic_rg40xx_h.json
+├── boot.scene
+└── settings/
+    ├── core.json                          engine sections (Core, Units)
+    └── packages/
+        └── deki-terrain/
+            └── terrain.json               one file for each package's section
+```
+
+```json
+{ "Terrain": { "relief": false } }
+```
+
+A file names only what that device changes; everything else is the project's. A build for the
+device reads the project's settings with these laid over them, and says so in its log
+(`Terrain.relief = false`). The editor, and every other target, keep the project's values.
+
+**The device sets them.** The package that ships a device ships these files in the device's
+directory, so the board says what it can afford and no package has to know which boards
+exist. They come into the project with the platform, and from there they are the project's:
+edit them, and Update and Restore treat them as the rest of the directory. A file for a
+package the project does not have is passed over.
+
+In Project Settings, each section lists the devices that change something in it.
+
+### Its own values in a scene
+
+Some values belong to a scene's objects, not to a package: how coarse this ground may get,
+how soon these trees become their far models. A device can have its own value for any
+property of a component. They are the project's (a device's package cannot know the scenes),
+in `platforms/<id>/scenes.json`:
+
+```json
+{ "<scene guid>": {
+    "scene": "assets/scenes/meadow.scene",
+    "objects": { "911": {
+        "name": "Ground",
+        "components": { "DekiTerrain::TerrainComponent": { "pixelError": 5.0 } } } } } }
+```
+
+The values are laid over the scene when that device's build compiles it. The scene file never
+changes, and the editor shows and plays the project's values. A value whose object or
+component is gone is left out and named in the build's warnings.
+
 ## From the command line
 
 | Tool | Does |
@@ -235,6 +289,8 @@ current version in.
 | `create_platform`, `set_platform_provides` | Make or change a platform of the project's own. `set_platform_provides` takes `asset_storage` and `cxx_flags`. |
 | `update_platform` | Update from the package. Returns `taken` and `kept`. |
 | `restore_platform` | Restore the package's version. Returns `taken`. |
+| `set_project_setting` with `platform_id` | Give one device its own value of a project setting; a `null` value gives it the project's again. |
+| `set_platform_property` | Give one device its own value of a property of a scene's object (`object_id`, `component_type`, `property_name`, `value`; `null` clears it). |
 
 ```
 DekiEditor --tool update_platform --args '{"platform_id":"lilygo_t_deck_plus"}' <project>

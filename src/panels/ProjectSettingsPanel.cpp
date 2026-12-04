@@ -4,6 +4,8 @@
 #include <deki-editor/Localization.h>
 #include "../EditorApp.h"
 #include "../core/Project.h"
+#include "../core/PlatformSettings.h"
+#include <deki-editor/build/PlatformConfig.h>
 #include "inspector/InspectorUtils.h"
 #include "../core/Commands.h"
 #include <deki-editor/CommandHistory.h>
@@ -365,6 +367,38 @@ void ProjectSettingsPanel::RefreshScans(Project* project)
     }
 }
 
+void ProjectSettingsPanel::RefreshPlatformValues(Project* project)
+{
+    m_PlatformValuesAge += ImGui::GetIO().DeltaTime;
+    if (m_PlatformValuesAge < 2.0f)
+    {
+        return;
+    }
+    m_PlatformValuesAge = 0.0f;
+    m_PlatformValues.clear();
+    for (const auto& [id, name] : PlatformRegistry::Instance().GetPlatformDisplayList())
+    {
+        for (const auto& info : Deki::SettingsRegistry::Instance().GetAll())
+        {
+            if (!info.sectionName)
+            {
+                continue;
+            }
+            const nlohmann::json own = PlatformSettings::Values(project->GetPath(), id, info.sectionName);
+            std::string line;
+            for (const auto& [property, value] : own.items())
+            {
+                line += (line.empty() ? name + ": " : ", ") + property + " = " +
+                        (value.is_string() ? value.get<std::string>() : value.dump());
+            }
+            if (!line.empty())
+            {
+                m_PlatformValues[info.sectionName].push_back(line);
+            }
+        }
+    }
+}
+
 void ProjectSettingsPanel::DrawProjectSection(Project* project)
 {
     if (!DekiEditor::SchematicSectionBegin("Project"))
@@ -554,6 +588,8 @@ void ProjectSettingsPanel::Draw()
         DrawRenderPipelineSection(project);
         ImGui::Spacing();
 
+        RefreshPlatformValues(project);
+
         // Every settings type packages register, drawn from its reflection
         // data. Tooltips, ranges and visibility come from Deki::PropertyInfo,
         // as in the Inspector.
@@ -588,6 +624,17 @@ void ProjectSettingsPanel::Draw()
                 }
                 ImGui::PopID();
                 DekiEditor::EndPropertyContext();
+                // The platforms that have their own value of something here.
+                const auto own = m_PlatformValues.find(info.sectionName);
+                if (own != m_PlatformValues.end())
+                {
+                    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+                    for (const std::string& line : own->second)
+                    {
+                        ImGui::TextWrapped("%s", line.c_str());
+                    }
+                    ImGui::PopStyleColor();
+                }
                 if (sectionCommitted)
                 {
                     project->Save();

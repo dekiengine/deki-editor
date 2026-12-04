@@ -7,6 +7,23 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **A device's own settings.** A platform can have its own value of any
+  project setting, in files laid out as the project's `settings/` inside its
+  directory: `platforms/<id>/settings/core.json` and
+  `platforms/<id>/settings/packages/<package>/<section>.json`, each naming
+  only what that device changes. Its builds read the project's settings with
+  those laid over them; the editor and every other target keep the project's.
+  A package that ships a device ships these files with it, so the board says
+  what it can afford and packages offer one plain setting for each thing.
+  Update and Restore treat them as the rest of the platform. Project Settings
+  lists, under each section, the devices that change something in it.
+  `set_project_setting` takes `platform_id`. See
+  [platforms.md](docs/platforms.md).
+- **A device's own values in a scene.** A platform can have its own value of
+  a property of a scene's object (a handheld's ground coarser, its far models
+  sooner), in the project's `platforms/<id>/scenes.json`. The values are laid
+  over the scene when that device's build compiles it: the scene file never
+  changes. `set_platform_property`, an MCP tool, sets and clears them.
 - **`scene_view_camera`**, an MCP tool: reads where the Scene view's 3D
   camera is (eye, the point it orbits, yaw, pitch, distance, field of view,
   fly speed) and moves it: an eye looking at a point, a new point to look

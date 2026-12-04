@@ -10,6 +10,9 @@
 #include <deki-editor/Paths.h>
 #include <deki-editor/TextureImporter.h>
 #include "../core/Project.h"
+#include "../core/PlatformSettings.h"
+#include "../core/PlatformSceneValues.h"
+#include <deki/settings/CoreProjectSettings.h>
 #include <deki/ProjectSettings.h>
 #include <deki/LogSystem.h>
 #include <deki/reflection/ComponentRegistry.h>
@@ -239,6 +242,7 @@ bool AssetExporter::ExportAssets(const std::string& outDir)
 
     m_ExportedCount = 0;
     m_Problems.clear();
+    m_Warnings.clear();
 
     std::string projectPath = m_Project->GetPath();
     std::string cachePath = ProjectPaths::Cache(projectPath).string();
@@ -260,6 +264,22 @@ bool AssetExporter::ExportAssets(const std::string& outDir)
     // earlier session, say), leaving instances unexpanded and missing
     // components.
     DEKI_LOG_EDITOR("Recompiling scene cache files for export...");
+    // The scene cache is the editor's too. A scene compiled here with the
+    // target platform's own values is compiled again as the project has it
+    // once this export is over, however it ends.
+    struct ScenesAsTheProjectHasThem
+    {
+        AssetPipeline* pipeline;
+        std::vector<std::pair<std::string, std::string>> scenes;  // each one's file and its cache
+        ~ScenesAsTheProjectHasThem()
+        {
+            for (const auto& [scene, cache] : scenes)
+            {
+                pipeline->CompileSceneFile(scene, cache);
+            }
+        }
+    } restore{ m_Pipeline, {} };
+    m_PlatformScenes.clear();
     {
         const auto& allAssets = m_Pipeline->GetAllAssets();
         int recompiledCount = 0;
@@ -275,7 +295,12 @@ bool AssetExporter::ExportAssets(const std::string& outDir)
             std::string absolutePath = m_Pipeline->GetAbsolutePath(info.path);
             std::string absoluteCachePath = m_Pipeline->GetAbsolutePath(info.cachePath);
 
-            if (m_Pipeline->CompileSceneFile(absolutePath, absoluteCachePath))
+            const std::string compileFrom = SceneForTarget(absolutePath, info.guid);
+            if (compileFrom != absolutePath)
+            {
+                restore.scenes.emplace_back(absolutePath, absoluteCachePath);
+            }
+            if (m_Pipeline->CompileSceneFile(compileFrom, absoluteCachePath))
             {
                 recompiledCount++;
             }
@@ -293,8 +318,9 @@ bool AssetExporter::ExportAssets(const std::string& outDir)
     {
         AddProblem(problem);
     }
-    m_Warnings = usedAssets.warnings;
-    for (const std::string& warning : m_Warnings)
+    // After what laying the platform's own values over the scenes said.
+    m_Warnings.insert(m_Warnings.end(), usedAssets.warnings.begin(), usedAssets.warnings.end());
+    for (const std::string& warning : usedAssets.warnings)
     {
         DEKI_LOG_WARNING("%s", warning.c_str());
     }
@@ -463,8 +489,11 @@ AssetUsageCollection AssetExporter::CollectUsedAssets()
             continue;
         }
 
+        // As this export's platform has the scene: one of its own values may
+        // name an asset the scene's own does not.
+        const auto ownCopy = m_PlatformScenes.find(absolutePath);
         Deki::Scene scene;
-        if (!scene.LoadFromFile(absolutePath))
+        if (!scene.LoadFromFile(ownCopy != m_PlatformScenes.end() ? ownCopy->second : absolutePath))
         {
             collection.problems.push_back("The scene " + info.path +
                                           " could not be read, so the assets it uses are unknown");
@@ -1065,6 +1094,62 @@ void AssetExporter::CopyUsedAssetsToOutput(const std::string& storagePath,
     }
 }
 
+std::string AssetExporter::SceneForTarget(const std::string& absolutePath, const std::string& guid)
+{
+    namespace fs = std::filesystem;
+    if (m_Target.platformId.empty() || guid.empty())
+    {
+        return absolutePath;
+    }
+    const nlohmann::json values = PlatformSceneValues::ValuesFor(m_Project->GetPath(), m_Target.platformId, guid);
+    if (values.empty())
+    {
+        return absolutePath;
+    }
+    try
+    {
+        nlohmann::json scene;
+        {
+            std::ifstream in(absolutePath);
+            in >> scene;
+        }
+        std::vector<std::string> notes;
+        const int applied = PlatformSceneValues::Apply(scene, values, notes);
+        const std::string name = fs::path(absolutePath).filename().string();
+        for (const std::string& note : notes)
+        {
+            // Not a problem: the build goes on with the scene's own value.
+            const std::string warning =
+                name + ": " + m_Target.platformId + " has a value of its own for something gone: " + note;
+            DEKI_LOG_WARNING("%s", warning.c_str());
+            m_Warnings.push_back(warning);
+        }
+        if (applied == 0)
+        {
+            return absolutePath;
+        }
+        const fs::path copy =
+            ProjectPaths::Cache(m_Project->GetPath()) / "platform_scenes" / m_Target.platformId / (guid + ".scene");
+        std::error_code ec;
+        fs::create_directories(copy.parent_path(), ec);
+        std::string err;
+        if (!AtomicWriteFile(copy.string(), scene.dump(2) + "\n", err, /*durable=*/false))
+        {
+            AddProblem(name + ": could not write its copy with " + m_Target.platformId + "'s values: " + err);
+            return absolutePath;
+        }
+        DEKI_LOG_EDITOR("  %s: %d of its values are %s's own", name.c_str(), applied, m_Target.platformId.c_str());
+        m_PlatformScenes[absolutePath] = copy.string();
+        return copy.string();
+    }
+    catch (const std::exception& e)
+    {
+        AddProblem(fs::path(absolutePath).filename().string() + ": could not lay " + m_Target.platformId +
+                   "'s values over it: " + e.what());
+        return absolutePath;
+    }
+}
+
 void AssetExporter::WriteProjectSettings(const std::string& storagePath)
 {
     namespace fs = std::filesystem;
@@ -1081,7 +1166,14 @@ void AssetExporter::WriteProjectSettings(const std::string& storagePath)
     const auto& startupScene = m_Project->GetStartupScene();
     // Frame pacing comes from Core. Cameras carry their own framing, and the
     // framebuffer's size and format come from the device's display.
-    auto* coreSettings = DekiEditor::GetCoreSettings();
+    // The settings as this build's platform has them: its own values where
+    // it has any (PlatformSettings.h), the project's everywhere else.
+    const PlatformSettingsView settings(m_Project->GetPath(), m_Target.platformId);
+    for (const std::string& change : settings.Changes())
+    {
+        DEKI_LOG_EDITOR("  %s has its own %s", m_Target.platformId.c_str(), change.c_str());
+    }
+    const auto* coreSettings = settings.Get<Deki::CoreProjectSettings>();
     int32_t targetFPS = coreSettings ? coreSettings->targetFps : 60;
 
     std::string rendererName;
@@ -1097,7 +1189,7 @@ void AssetExporter::WriteProjectSettings(const std::string& storagePath)
     std::vector<uint8_t> settingsBuffer = Deki::ProjectSettings::Write(
         m_Target.assetStorage, targetFPS, startupScene.empty() ? nullptr : startupScene.c_str(),
         rendererName.empty() ? nullptr : rendererName.c_str(), passNamePtrs.empty() ? nullptr : passNamePtrs.data(),
-        static_cast<int>(passNamePtrs.size()), TargetScreenDiagonalInches(m_Target));
+        static_cast<int>(passNamePtrs.size()), TargetScreenDiagonalInches(m_Target), settings.Instances());
     settingsFile.write(reinterpret_cast<const char*>(settingsBuffer.data()), settingsBuffer.size());
 
     DEKI_LOG_EDITOR("Wrote %s (%zu bytes, pipeline=%s, %d passes)", Deki::ProjectSettings::kExportFilename,
@@ -1145,7 +1237,14 @@ bool AssetExporter::ExportBootPayload(const std::string& payloadDir, const std::
     const auto& startupScene = m_Project->GetStartupScene();
     // Frame pacing comes from Core. Cameras carry their own framing, and the
     // framebuffer's size and format come from the device's display.
-    auto* coreSettings = DekiEditor::GetCoreSettings();
+    // The settings as this build's platform has them: its own values where
+    // it has any (PlatformSettings.h), the project's everywhere else.
+    const PlatformSettingsView settings(m_Project->GetPath(), m_Target.platformId);
+    for (const std::string& change : settings.Changes())
+    {
+        DEKI_LOG_EDITOR("  %s has its own %s", m_Target.platformId.c_str(), change.c_str());
+    }
+    const auto* coreSettings = settings.Get<Deki::CoreProjectSettings>();
     int32_t targetFPS = coreSettings ? coreSettings->targetFps : 60;
 
     std::string rendererName2;
@@ -1161,7 +1260,7 @@ bool AssetExporter::ExportBootPayload(const std::string& payloadDir, const std::
     std::vector<uint8_t> settingsBuffer = Deki::ProjectSettings::Write(
         m_Target.assetStorage, targetFPS, startupScene.empty() ? nullptr : startupScene.c_str(),
         rendererName2.empty() ? nullptr : rendererName2.c_str(), passNamePtrs2.empty() ? nullptr : passNamePtrs2.data(),
-        static_cast<int>(passNamePtrs2.size()), TargetScreenDiagonalInches(m_Target));
+        static_cast<int>(passNamePtrs2.size()), TargetScreenDiagonalInches(m_Target), settings.Instances());
     settingsFile.write(reinterpret_cast<const char*>(settingsBuffer.data()), settingsBuffer.size());
     settingsFile.close();
 
