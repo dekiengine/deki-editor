@@ -578,6 +578,27 @@ deki_add_package_tests(deki-placement TARGET DekiPlacementTests
                                ../deki-3d/Mesh3DBackend.cpp
                        DEFINES DEKI_3D_EXPORTS)
 
+# The ground's generator, its asset and textures, the water's grid and the
+# editor's heightmap and bake, without the components that draw them.
+deki_add_package_tests(deki-terrain TARGET DekiTerrainTests
+                       SOURCES TerrainGenerator.cpp TerrainAsset.cpp TerrainTextures.cpp WaterGrid.cpp
+                               editor/TerrainHeightmap.cpp editor/TerrainSource.cpp ../deki-3d/Mesh3DBackend.cpp
+                       DEFINES DEKI_3D_EXPORTS)
+if(TARGET DekiTerrainTests)
+    # The heightmap reader includes stb_image, which a project build finds in the SDK's _deps.
+    target_include_directories(DekiTerrainTests PRIVATE ${stb_SOURCE_DIR})
+endif()
+
+# The tree generator on its own.
+deki_add_package_tests(deki-trees TARGET DekiTreesTests SOURCES TreeGenerator.cpp)
+
+# The impostor asset, its frames and the baker, with the ETC2 encoder the
+# baker compresses with and deki-3d's software rasteriser it pictures with.
+deki_add_package_tests(deki-impostors TARGET DekiImpostorsTests
+                       SOURCES ImpostorAsset.cpp editor/ImpostorBaker.cpp ../deki-3d/Mesh3DBackend.cpp ../deki-3d/Raster3D.cpp
+                               ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp
+                       DEFINES DEKI_3D_EXPORTS DEKI_RENDERING_EXPORTS)
+
 # The graph queries and the compiled-blob loader are in NodeGraphData.cpp;
 # the loader needs NodeFactory to resolve node types out of a blob.
 deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
@@ -620,6 +641,10 @@ set(_deki_2d_test_srcs Sprite.cpp ScrollComponent.cpp ClipComponent.cpp Gradient
                        ../deki-rendering/CameraComponent.cpp ../deki-rendering/DekiRendererRegistry.cpp
                        ../deki-rendering/RenderProfiler.cpp ../deki-rendering/Light.cpp
                        ../deki-rendering/Lighting2D.cpp editor/FontCompiler.cpp editor/ProceduralSpriteRaised.cpp)
+# The Frame Debugger's steps, which the 2D renderer records, from deki-rendering 0.50 on.
+if(EXISTS "${DEKI_PACKAGES_DIR}/deki-rendering/FrameDebug.cpp")
+    list(APPEND _deki_2d_test_srcs ../deki-rendering/FrameDebug.cpp)
+endif()
 # The PNG reader, from deki-2d 0.41 on; a checkout from before has none.
 if(EXISTS "${DEKI_PACKAGES_DIR}/deki-2d/PngDecoder.cpp")
     list(APPEND _deki_2d_test_srcs PngDecoder.cpp)
@@ -791,7 +816,7 @@ deki_add_package_tests(deki-anbernic-boards TARGET DekiAnbernicBoardsTests NEEDS
 deki_add_package_tests(deki-raspberrypi-integration TARGET DekiRaspberryPiIntegrationTests NEEDS_EDITOR
                        SOURCES editor/PicoBuilder.cpp editor/PicoToolchain.cpp editor/PicoDevices.cpp
                                editor/Uf2Writer.cpp pico/sd/SdSpiCard.cpp pico/sd/FatVolume.cpp
-                               pico/sd/FatFileSystem.cpp pico/sd/PicoSDCard.cpp
+                               pico/sd/FatFileSystem.cpp pico/sd/PicoSDCard.cpp pico/UsbUpdatePlan.cpp
                        LIBS nlohmann_json::nlohmann_json)
 
 # deki-clockworkpi-boards off a PicoCalc: which Deki key each keyboard code
