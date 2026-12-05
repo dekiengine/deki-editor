@@ -565,6 +565,14 @@ deki_add_package_tests(deki-tween TARGET DekiTweenTests SOURCES Easing.cpp)
 # done on the CPU; the component that draws them stays out of this target.
 deki_add_package_tests(deki-grass TARGET DekiGrassTests SOURCES GrassStand.cpp)
 
+# The placement's file and its bake, without the component that draws it
+# (which needs the Terrain): the kinds, the brush and the cheaper levels,
+# made with deki-3d's simplifier.
+deki_add_package_tests(deki-placement TARGET DekiPlacementTests
+                       SOURCES PlacementAsset.cpp FootCut.cpp editor/PlacementSource.cpp ../deki-3d/editor/MeshSimplify.cpp
+                               ../deki-3d/Mesh3DBackend.cpp
+                       DEFINES DEKI_3D_EXPORTS)
+
 # The graph queries and the compiled-blob loader are in NodeGraphData.cpp;
 # the loader needs NodeFactory to resolve node types out of a blob.
 deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
