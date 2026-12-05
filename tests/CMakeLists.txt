@@ -565,6 +565,11 @@ deki_add_package_tests(deki-tween TARGET DekiTweenTests SOURCES Easing.cpp)
 # done on the CPU; the component that draws them stays out of this target.
 deki_add_package_tests(deki-grass TARGET DekiGrassTests SOURCES GrassStand.cpp)
 
+# The sun's and the moon's paths, the air, the day's light, the sky's tables,
+# the painted sky and the clouds' map, without the components that draw them.
+deki_add_package_tests(deki-sky TARGET DekiSkyTests
+                       SOURCES Atmosphere.cpp CloudLayer.cpp Daylight.cpp PaintedSky.cpp SkyTable.cpp)
+
 # The placement's file and its bake, without the component that draws it
 # (which needs the Terrain): the kinds, the brush and the cheaper levels,
 # made with deki-3d's simplifier.
