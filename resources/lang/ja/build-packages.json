@@ -9,6 +9,8 @@
     "Logging": "ログ出力",
     "Verbose engine-internal logs (DEKI_LOG_INTERNAL), for debugging the engine itself.": "エンジン内部の詳細なログ (DEKI_LOG_INTERNAL) です。エンジン自体のデバッグ用です。",
     "Internal Logging": "内部ログ出力",
+    "Keeps the tools that look inside the game from the editor: the Frame Debugger can take a frame on the device and pause it there. Off for a release.": "エディターからゲームの中を調べるツールを残します。Frame Debugger がデバイス上でフレームを取り、そこで一時停止できます。リリースではオフにします。",
+    "Development Build": "開発ビルド",
     "Build this board's firmware for the simulator instead of the board, and run it there. The board's boot scene and its own build are not touched.": "このボードのファームウェアをボードではなくシミュレーター向けにビルドし、シミュレーターで実行します。ボードのブートシーンと通常のビルドは変更されません。",
     "Simulate in %s": "%s でシミュレート",
     "Delete Platform?": "プラットフォームを削除しますか？",

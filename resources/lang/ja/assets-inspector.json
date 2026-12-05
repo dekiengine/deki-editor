@@ -190,6 +190,7 @@
     "Assets in pack: %d": "パック内のアセット: %d",
     "(exported as single .pack file)": "(1 つの .pack ファイルとしてエクスポートされます)",
     "Drag assets here to add to pack:": "ここにアセットをドラッグしてパックに追加:",
+    "Take it out of the pack": "パックから外す",
     "Drop Asset Here": "ここにアセットをドロップ",
 
     "Anchor": "アンカー",

@@ -182,6 +182,7 @@
     "Assets in pack: %d": "资源包中的资源：%d",
     "(exported as single .pack file)": "（导出为单个 .pack 文件）",
     "Drag assets here to add to pack:": "将资源拖到此处以添加到资源包：",
+    "Take it out of the pack": "从资源包中移出",
     "Drop Asset Here": "将资源拖放到此处",
     "Anchor": "锚点",
     "Top Left": "左上",

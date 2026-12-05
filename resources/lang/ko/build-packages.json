@@ -9,6 +9,8 @@
     "Logging": "로깅",
     "Verbose engine-internal logs (DEKI_LOG_INTERNAL), for debugging the engine itself.": "엔진 내부의 상세 로그(DEKI_LOG_INTERNAL)입니다. 엔진 자체를 디버깅할 때 사용합니다.",
     "Internal Logging": "내부 로깅",
+    "Keeps the tools that look inside the game from the editor: the Frame Debugger can take a frame on the device and pause it there. Off for a release.": "에디터에서 게임 내부를 살펴보는 도구를 남겨 둡니다. Frame Debugger가 기기에서 프레임을 잡아 그 자리에서 일시 정지할 수 있습니다. 릴리스에서는 끄세요.",
+    "Development Build": "개발 빌드",
     "Build this board's firmware for the simulator instead of the board, and run it there. The board's boot scene and its own build are not touched.": "이 보드의 펌웨어를 보드 대신 시뮬레이터용으로 빌드하여 시뮬레이터에서 실행합니다. 보드의 부트 씬과 보드용 빌드는 변경되지 않습니다.",
     "Simulate in %s": "%s에서 시뮬레이션",
     "Delete Platform?": "플랫폼을 삭제하시겠습니까?",

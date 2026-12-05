@@ -182,6 +182,7 @@
     "Assets in pack: %d": "팩의 에셋: %d",
     "(exported as single .pack file)": "(단일 .pack 파일로 익스포트됨)",
     "Drag assets here to add to pack:": "팩에 추가할 에셋을 여기로 드래그:",
+    "Take it out of the pack": "팩에서 빼기",
     "Drop Asset Here": "여기에 에셋 놓기",
     "Anchor": "앵커",
     "Top Left": "왼쪽 위",

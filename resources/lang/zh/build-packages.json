@@ -9,6 +9,8 @@
     "Logging": "日志",
     "Verbose engine-internal logs (DEKI_LOG_INTERNAL), for debugging the engine itself.": "详细的引擎内部日志（DEKI_LOG_INTERNAL），用于调试引擎本身。",
     "Internal Logging": "内部日志",
+    "Keeps the tools that look inside the game from the editor: the Frame Debugger can take a frame on the device and pause it there. Off for a release.": "保留从编辑器查看游戏内部的工具：Frame Debugger 可以在设备上截取一帧并在那里暂停。发布时请关闭。",
+    "Development Build": "开发版构建",
     "Build this board's firmware for the simulator instead of the board, and run it there. The board's boot scene and its own build are not touched.": "为模拟器（而非开发板）构建此开发板的固件，并在模拟器中运行。开发板的引导场景及其自身的构建不受影响。",
     "Simulate in %s": "在 %s 中模拟",
     "Delete Platform?": "删除平台？",
