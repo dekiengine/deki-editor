@@ -6,6 +6,46 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 
 ## Unreleased
 
+### In the packages
+Released with this editor; each package's changelog has the details. The
+new 3D and world packages are experimental: their settings and file formats
+may change.
+- **A 3D world on a handheld.** Seven new packages, all drawn on the GPU and
+  measured on the Anbernic RG40XX H:
+  - **`deki-terrain`**: ground from heightmaps with eight painted layers,
+    brushes in the Scene view, water with reflections and shores, mountain
+    shadows.
+  - **`deki-sky`**: Sky and Time of Day, clouds, sun, moon, stars, fog and
+    weather, and the Stylized look.
+  - **`deki-placement`**: models laid over the ground with a brush, drawn in
+    batches with levels of detail, a far model and a far impostor.
+  - **`deki-trees`**: trees grown from a few numbers (Oak, Aspen, Tupelo,
+    Fir, or your own).
+  - **`deki-grass`**: solid mesh grass round the camera, bent by the wind.
+  - **`deki-impostors`**: far objects drawn as one lit card, baked in the
+    Impostor Baker window.
+  - **`deki-mali`**: what each shader costs on an Arm Mali GPU, from Arm's
+    Mali Offline Compiler, and the GPU's counters on the device.
+- **New boards:** the ClockworkPi PicoCalc (`deki-clockworkpi-boards`) on
+  the Raspberry Pi Pico SDK (`deki-raspberrypi-integration`, RP2040 and
+  RP2350), and the Elecrow CrowPanel Advanced 9" with an ESP32-P4
+  (`deki-elecrow-boards`; MIPI-DSI panels and GT911 touch in `deki-display`,
+  the P4 in `deki-esp32-integration`).
+- **Sound** (`deki-audio`): audio assets, a mixer and the Audio Player,
+  `.wav`, `.ogg` and `.mp3` imported per target, and an MP3 decoder of
+  Deki's own. It plays on the desktop, the T-Deck, Tactility and the
+  RG40XX H.
+- **The RG40XX H draws on its GPU** (`deki-anbernic-boards`), with sound, a
+  volume that follows the launcher and a zip for the Deki store.
+- **3D** (`deki-3d`): far shadows, low fog, reflection probes, a mesh laid
+  over another, and each draw's GPU time.
+- **Frame Debugger, Render Profiler and Shader Cost** (`deki-rendering`), on
+  the desktop and on a device over its development build.
+- **Text at any size** and an **FPS Counter** (`deki-2d`).
+- **Tactility**: HTTP downloads, LoRa through Tactility's radio, and the
+  game's sound and volume through Tactility.
+- `deki-lovyangfx-integration` is deprecated in favour of `deki-display`.
+
 ### Added
 - **A device's own settings.** A platform can have its own value of any
   project setting, in files laid out as the project's `settings/` inside its
