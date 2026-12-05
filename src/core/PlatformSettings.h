@@ -45,6 +45,11 @@ std::filesystem::path FilePath(const std::string& projectRoot, const std::string
 /// value, as a settings file holds one. Empty when it changes nothing.
 nlohmann::json Values(const std::string& projectRoot, const std::string& platformId, const std::string& section);
 
+/// `section` as `platformId` has it: a new instance holding the project's
+/// values with the platform's own laid over them, for showing and editing
+/// them. The caller deletes it. nullptr for a section there is not.
+Deki::Component* SectionCopy(const std::string& projectRoot, const std::string& platformId, const std::string& section);
+
 /// Gives `platformId` its own value of a setting and saves it. False, and
 /// `why`, for a section or property there is not, a value the property does
 /// not take, or a file that cannot be written.

@@ -16,7 +16,10 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   A package that ships a device ships these files with it, so the board says
   what it can afford and packages offer one plain setting for each thing.
   Update and Restore treat them as the rest of the platform. Project Settings
-  lists, under each section, the devices that change something in it.
+  lists, under each section, the devices that change something in it, and
+  edits them: with a device picked in Devices, Values For, the sections show
+  the settings as that device has them, a value changed becomes its own
+  (marked with a bar), and its row menu gives the project's value back.
   `set_project_setting` takes `platform_id`. See
   [platforms.md](docs/platforms.md).
 - **A device's own values in a scene.** A platform can have its own value of

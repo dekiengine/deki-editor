@@ -4,6 +4,7 @@
 #include <gtest/gtest.h>
 
 #include "core/PlatformSettings.h"
+#include "core/commands/PlatformSettingCommand.h"
 
 #include <deki-editor/Paths.h>
 #include <deki-editor/build/PlatformTemplates.h>
@@ -165,6 +166,67 @@ TEST_F(PlatformSettingsTest, ClearingGivesTheProjectsValueBack)
     EXPECT_FALSE(fs::exists(m_Root / "platforms" / "handheld" / "settings"));
     // Clearing what was never set is no error.
     EXPECT_TRUE(PlatformSettings::Clear(Root(), "handheld", "Core", "capFps", why)) << why;
+}
+
+// What the Project Settings panel shows with a device chosen: every value of
+// a section, the project's with the device's own over them.
+TEST_F(PlatformSettingsTest, ASectionCopyHoldsTheProjectsValuesWithThePlatformsOver)
+{
+    std::string why;
+    ASSERT_TRUE(PlatformSettings::Set(Root(), "handheld", "Core", "targetFps", 30, why)) << why;
+
+    Deki::Component* copy = PlatformSettings::SectionCopy(Root(), "handheld", "Core");
+    ASSERT_NE(copy, nullptr);
+    EXPECT_NE(copy, static_cast<Deki::Component*>(m_Core));
+    EXPECT_EQ(static_cast<Deki::CoreProjectSettings*>(copy)->targetFps, 30);
+    EXPECT_TRUE(static_cast<Deki::CoreProjectSettings*>(copy)->capFps);
+    // Changing the copy changes neither the project's values nor the file.
+    static_cast<Deki::CoreProjectSettings*>(copy)->targetFps = 15;
+    delete copy;
+    EXPECT_EQ(m_Core->targetFps, 60);
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 30 } }));
+
+    // A platform with nothing of its own has the project's, in a copy too.
+    copy = PlatformSettings::SectionCopy(Root(), "desktop", "Core");
+    ASSERT_NE(copy, nullptr);
+    EXPECT_EQ(static_cast<Deki::CoreProjectSettings*>(copy)->targetFps, 60);
+    delete copy;
+    EXPECT_EQ(PlatformSettings::SectionCopy(Root(), "handheld", "Nope"), nullptr);
+}
+
+// An edit in the panel: the device gets a value of its own, undo takes it
+// away again, and the row menu gives the project's value back.
+TEST_F(PlatformSettingsTest, AnEditInThePanelIsUndone)
+{
+    int applied = 0;
+    const auto onApplied = [&applied]() { ++applied; };
+    const nlohmann::json none;
+
+    DekiEditor::PlatformSettingCommand give(Root(), "handheld", "Core", "targetFps", "Target Fps", none, 30, onApplied);
+    give.Execute();
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 30 } }));
+    give.Undo();
+    EXPECT_TRUE(PlatformSettings::Values(Root(), "handheld", "Core").empty());
+    EXPECT_FALSE(fs::exists(m_Root / "platforms" / "handheld" / "settings"));
+    give.Redo();
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 30 } }));
+
+    // Another edit of the same value goes back to the one before it.
+    DekiEditor::PlatformSettingCommand change(Root(), "handheld", "Core", "targetFps", "Target Fps", 30, 20, onApplied);
+    change.Execute();
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 20 } }));
+    change.Undo();
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 30 } }));
+
+    DekiEditor::PlatformSettingCommand back(Root(), "handheld", "Core", "targetFps", "Target Fps", 30, none, onApplied);
+    back.Execute();
+    EXPECT_TRUE(PlatformSettings::Values(Root(), "handheld", "Core").empty());
+    back.Undo();
+    EXPECT_EQ(PlatformSettings::Values(Root(), "handheld", "Core"), nlohmann::json({ { "targetFps", 30 } }));
+
+    // Whoever shows the values hears of every change, to read them again.
+    EXPECT_EQ(applied, 7);
+    EXPECT_EQ(m_Core->targetFps, 60);
 }
 
 TEST_F(PlatformSettingsTest, RefusesWhatIsNotThere)

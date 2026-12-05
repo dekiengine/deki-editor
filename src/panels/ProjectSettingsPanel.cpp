@@ -5,9 +5,12 @@
 #include "../EditorApp.h"
 #include "../core/Project.h"
 #include "../core/PlatformSettings.h"
+#include "../services/PackageLifetime.h"
 #include <deki-editor/build/PlatformConfig.h>
 #include "inspector/InspectorUtils.h"
 #include "../core/Commands.h"
+#include "../core/commands/PlatformSettingCommand.h"
+#include <deki/Scene.h>
 #include <deki-editor/CommandHistory.h>
 #include <functional>
 #include <memory>
@@ -95,7 +98,12 @@ bool IsVisible(const Deki::Component* comp, const Deki::PropertyInfo* props, int
 // written every frame of a drag. Every edit goes through CommandHistory, so
 // settings can be undone. `onChanged` also runs after undo/redo, so the file
 // on disk follows the value.
-bool DrawSettingProperty(Deki::Component* comp, const Deki::PropertyInfo& prop, const std::function<void()>& onChanged)
+//
+// With `undoable` off the edit stays in `comp` and nothing goes to the
+// history: the caller saves the value its own way (a device's own value goes
+// to that device's file).
+bool DrawSettingProperty(Deki::Component* comp, const Deki::PropertyInfo& prop, const std::function<void()>& onChanged,
+                         bool undoable = true)
 {
     std::string displayName = InspectorUtils::GetDisplayName(prop);
     const char* label = displayName.c_str();
@@ -109,6 +117,11 @@ bool DrawSettingProperty(Deki::Component* comp, const Deki::PropertyInfo& prop, 
         std::memcpy(newBytes, target, size);
         if (std::memcmp(newBytes, oldBytes, size) == 0)
         {
+            return;
+        }
+        if (!undoable)
+        {
+            committed = true;
             return;
         }
         std::memcpy(target, oldBytes, size);
@@ -222,7 +235,11 @@ bool DrawSettingProperty(Deki::Component* comp, const Deki::PropertyInfo& prop, 
             {
                 s_Old = captured;
             }
-            if (ImGui::IsItemDeactivatedAfterEdit() && v != s_Old)
+            if (ImGui::IsItemDeactivatedAfterEdit() && v != s_Old && !undoable)
+            {
+                committed = true;
+            }
+            else if (ImGui::IsItemDeactivatedAfterEdit() && v != s_Old)
             {
                 const std::string newValue = v;
                 v = s_Old;
@@ -296,6 +313,20 @@ bool DrawSettingProperty(Deki::Component* comp, const Deki::PropertyInfo& prop, 
 ProjectSettingsPanel::ProjectSettingsPanel(EditorApp* app)
     : m_App(app)
 {
+    // A device's sections are instances of package types: they go before
+    // their packages do, and are read again when next drawn.
+    PackageLifetime::OnBeforeUnload(this,
+                                    [this]()
+                                    {
+                                        FreeDeviceSections();
+                                        m_DeviceStale = true;
+                                    });
+}
+
+ProjectSettingsPanel::~ProjectSettingsPanel()
+{
+    PackageLifetime::Forget(this);
+    FreeDeviceSections();
 }
 
 void ProjectSettingsPanel::RefreshScans(Project* project)
@@ -376,8 +407,15 @@ void ProjectSettingsPanel::RefreshPlatformValues(Project* project)
     }
     m_PlatformValuesAge = 0.0f;
     m_PlatformValues.clear();
+    m_Devices.clear();
     for (const auto& [id, name] : PlatformRegistry::Instance().GetPlatformDisplayList())
     {
+        // Only a platform the project has can hold values of its own.
+        std::error_code ec;
+        if (std::filesystem::is_directory(std::filesystem::path(project->GetPath()) / "platforms" / id, ec))
+        {
+            m_Devices.emplace_back(id, name);
+        }
         for (const auto& info : Deki::SettingsRegistry::Instance().GetAll())
         {
             if (!info.sectionName)
@@ -397,6 +435,96 @@ void ProjectSettingsPanel::RefreshPlatformValues(Project* project)
             }
         }
     }
+}
+
+void ProjectSettingsPanel::FreeDeviceSections()
+{
+    for (Deki::Component* section : m_DeviceSections)
+    {
+        delete section;
+    }
+    m_DeviceSections.clear();
+    m_DeviceOwn.clear();
+}
+
+void ProjectSettingsPanel::RefreshDeviceSections(Project* project)
+{
+    // Not while a field is held: its drag edits the instance it would lose.
+    const bool due = m_DeviceStale || (m_PlatformValuesAge == 0.0f && !ImGui::IsAnyItemActive());
+    if (!due)
+    {
+        return;
+    }
+    m_DeviceStale = false;
+    FreeDeviceSections();
+    if (m_ValuesFor.empty())
+    {
+        return;
+    }
+    for (const auto& info : Deki::SettingsRegistry::Instance().GetAll())
+    {
+        const char* section = info.sectionName ? info.sectionName : "";
+        m_DeviceSections.push_back(PlatformSettings::SectionCopy(project->GetPath(), m_ValuesFor, section));
+        m_DeviceOwn.push_back(PlatformSettings::Values(project->GetPath(), m_ValuesFor, section));
+    }
+}
+
+void ProjectSettingsPanel::SetDeviceValue(Project* project, const char* section, const Deki::PropertyInfo& prop,
+                                          const nlohmann::json& before, const nlohmann::json& after)
+{
+    // Also after undo and redo: the sections and the lists read the files again.
+    const std::function<void()> onApplied = [this]()
+    {
+        m_DeviceStale = true;
+        m_PlatformValuesAge = 1.0e9f;
+    };
+    CommandHistory::Instance().ExecuteNoMerge(
+        std::make_unique<PlatformSettingCommand>(project->GetPath(), m_ValuesFor, section, prop.name,
+                                                 InspectorUtils::GetDisplayName(prop), before, after, onApplied));
+}
+
+void ProjectSettingsPanel::DrawValuesFor()
+{
+    // A device that left the project takes its choice with it.
+    int chosen = 0;
+    std::vector<const char*> names = { Tr("The Project") };
+    for (size_t i = 0; i < m_Devices.size(); ++i)
+    {
+        names.push_back(m_Devices[i].second.c_str());
+        if (m_Devices[i].first == m_ValuesFor)
+        {
+            chosen = static_cast<int>(i) + 1;
+        }
+    }
+    if (chosen == 0 && !m_ValuesFor.empty())
+    {
+        m_ValuesFor.clear();
+        m_DeviceStale = true;
+    }
+    if (m_Devices.empty() || !DekiEditor::SchematicSectionBegin("Devices"))
+    {
+        return;
+    }
+    DekiEditor::BeginPropertyContext();
+    InspectorUtils::SetNextRowTooltip(
+        "Whose values the sections below show and change. The project's are for every device. A device's are its "
+        "own: its builds read the project's settings with these laid over them.");
+    BeginPropertyRow("Values For");
+    if (DekiEditor::SchematicCombo("##values_for", &chosen, names.data(), static_cast<int>(names.size())))
+    {
+        m_ValuesFor = chosen == 0 ? std::string() : m_Devices[static_cast<size_t>(chosen) - 1].first;
+        m_DeviceStale = true;
+    }
+    DekiEditor::EndPropertyContext();
+    if (!m_ValuesFor.empty())
+    {
+        ImGui::SetCursorPosX(DekiEditor::SectionAlignedCursorX());
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+        ImGui::TextWrapped("%s", Tr("A value changed here is this device's own, marked with a bar. The rest are the "
+                                    "project's. Right-click a marked value's name to give it the project's again."));
+        ImGui::PopStyleColor();
+    }
+    DekiEditor::SchematicSectionEnd();
 }
 
 void ProjectSettingsPanel::DrawProjectSection(Project* project)
@@ -589,12 +717,27 @@ void ProjectSettingsPanel::Draw()
         ImGui::Spacing();
 
         RefreshPlatformValues(project);
+        DrawValuesFor();
+        RefreshDeviceSections(project);
+        if (!m_Devices.empty())
+        {
+            ImGui::Spacing();
+        }
 
         // Every settings type packages register, drawn from its reflection
         // data. Tooltips, ranges and visibility come from Deki::PropertyInfo,
-        // as in the Inspector.
-        for (const auto& info : Deki::SettingsRegistry::Instance().GetAll())
+        // as in the Inspector. With a device chosen (Values For) they are
+        // that device's values, and an edit gives it a value of its own.
+        const auto& sections = Deki::SettingsRegistry::Instance().GetAll();
+        const bool ofDevice = !m_ValuesFor.empty() && m_DeviceSections.size() == sections.size();
+        for (size_t s = 0; s < sections.size(); ++s)
         {
+            const auto& info = sections[s];
+            Deki::Component* shown = ofDevice ? m_DeviceSections[s] : info.instance;
+            if (!shown)
+            {
+                continue;
+            }
             // The section reads as its package translates it.
             const Localization::ScopedPackage packageText(info.meta ? info.meta->package : nullptr);
             if (DekiEditor::SchematicSectionBegin(info.sectionName))
@@ -611,22 +754,56 @@ void ProjectSettingsPanel::Draw()
                 for (int i = 0; i < info.meta->propertyCount; ++i)
                 {
                     const Deki::PropertyInfo& prop = info.meta->properties[i];
-                    if (!IsVisible(info.instance, info.meta->properties, info.meta->propertyCount, prop))
+                    if (!IsVisible(shown, info.meta->properties, info.meta->propertyCount, prop))
                     {
                         continue;
                     }
                     ImGui::PushID(prop.name);
-                    if (DrawSettingProperty(info.instance, prop, onChanged))
+                    if (!ofDevice)
                     {
-                        sectionCommitted = true;
+                        if (DrawSettingProperty(shown, prop, onChanged))
+                        {
+                            sectionCommitted = true;
+                        }
+                        ImGui::PopID();
+                        continue;
                     }
+                    // The device's own values carry the gutter's bar, and
+                    // their row menu gives the project's value back.
+                    const auto own = m_DeviceOwn[s].find(prop.name);
+                    const bool isOwn = own != m_DeviceOwn[s].end();
+                    const nlohmann::json before = isOwn ? *own : nlohmann::json();
+                    InspectorUtils::TakeRowMenuClick();  // one left by a row that has no menu
+                    InspectorUtils::SetNextRowUnsaved(isOwn);
+                    if (DrawSettingProperty(shown, prop, onChanged, false))
+                    {
+                        SetDeviceValue(project, info.sectionName, prop, before,
+                                       Deki::Scene::PropertyToJson(shown, prop));
+                    }
+                    InspectorUtils::SetNextRowUnsaved(false);
+                    if (InspectorUtils::TakeRowMenuClick() && isOwn)
+                    {
+                        ImGui::OpenPopup("##rowmenu");
+                    }
+                    PushContextMenuPopupStyle();
+                    if (ImGui::BeginPopup("##rowmenu"))
+                    {
+                        PushContextMenuItemStyle();
+                        if (ImGui::MenuItem(TrLabel("Use the Project's Value")))
+                        {
+                            SetDeviceValue(project, info.sectionName, prop, before, nlohmann::json());
+                        }
+                        ImGui::PopStyleVar();  // ItemSpacing (PushContextMenuItemStyle)
+                        ImGui::EndPopup();
+                    }
+                    ImGui::PopStyleVar();  // WindowPadding (PushContextMenuPopupStyle)
                     ImGui::PopID();
                 }
                 ImGui::PopID();
                 DekiEditor::EndPropertyContext();
                 // The platforms that have their own value of something here.
                 const auto own = m_PlatformValues.find(info.sectionName);
-                if (own != m_PlatformValues.end())
+                if (!ofDevice && own != m_PlatformValues.end())
                 {
                     ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
                     for (const std::string& line : own->second)

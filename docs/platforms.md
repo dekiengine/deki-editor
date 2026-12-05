@@ -259,7 +259,12 @@ exist. They come into the project with the platform, and from there they are the
 edit them, and Update and Restore treat them as the rest of the directory. A file for a
 package the project does not have is passed over.
 
-In Project Settings, each section lists the devices that change something in it.
+In **Project Settings**, each section lists the devices that change something in it. To
+change a device's values there, pick it in **Devices → Values For**: the sections then show
+the settings as that device has them, and a value you change becomes its own, marked with a
+bar beside its name. Right-click a marked value's name and choose **Use the Project's
+Value** to give it the project's again. **The Project** shows the values every device has.
+Each change can be undone.
 
 ### Its own values in a scene
 

@@ -5,6 +5,15 @@
 #include <map>
 #include <vector>
 #include <string>
+#include <utility>
+
+#include <nlohmann/json.hpp>
+
+namespace Deki
+{
+class Component;
+struct PropertyInfo;
+}  // namespace Deki
 
 namespace DekiEditor
 {
@@ -18,7 +27,7 @@ public:
     const char* Id() const override { return "ProjectSettings"; }
     bool PersistOpenState() const override { return false; }
     ProjectSettingsPanel(EditorApp* app);
-    ~ProjectSettingsPanel() = default;
+    ~ProjectSettingsPanel();
 
     void Draw();
 
@@ -43,6 +52,24 @@ private:
     void RefreshPlatformValues(Project* project);
     std::map<std::string, std::vector<std::string>> m_PlatformValues;  // by section
     float m_PlatformValuesAge = 1.0e9f;
+
+    // Whose values the sections show and change: the project's, which every
+    // device has, or one device's own (Values For). A device's are read from
+    // its files into an instance of each section, beside the settings
+    // registry's: the project's values with the device's laid over them, and
+    // what the device has of its own. A value changed there becomes the
+    // device's own; they are read again after every change and every two
+    // seconds, as a tool or a pull may have changed the files.
+    void DrawValuesFor();
+    void RefreshDeviceSections(Project* project);
+    void FreeDeviceSections();
+    void SetDeviceValue(Project* project, const char* section, const Deki::PropertyInfo& prop,
+                        const nlohmann::json& before, const nlohmann::json& after);
+    std::vector<std::pair<std::string, std::string>> m_Devices;  // the project's platforms: id, name
+    std::string m_ValuesFor;                                     // a platform's id; empty: the project
+    std::vector<Deki::Component*> m_DeviceSections;
+    std::vector<nlohmann::json> m_DeviceOwn;
+    bool m_DeviceStale = true;
 
     // The Name field: what is typed, the project name it was filled from, and
     // why the last name typed was refused.

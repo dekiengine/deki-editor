@@ -87,6 +87,21 @@ bool WriteFile(const fs::path& path, const nlohmann::json& file, const fs::path&
     return true;
 }
 
+// A new instance of a section holding the project's values.
+Deki::Component* ProjectsCopy(const Deki::SettingsTypeInfo& info)
+{
+    Deki::Component* copy = info.meta->createFunc ? info.meta->createFunc() : nullptr;
+    if (!copy)
+    {
+        return nullptr;
+    }
+    for (const Deki::PropertyInfo* each : Deki::Scene::AllProperties(*info.meta))
+    {
+        Deki::Scene::PropertyFromJson(copy, *each, Deki::Scene::PropertyToJson(info.instance, *each));
+    }
+    return copy;
+}
+
 }  // namespace
 
 namespace PlatformSettings
@@ -116,6 +131,28 @@ nlohmann::json Values(const std::string& projectRoot, const std::string& platfor
     const nlohmann::json file = ReadFile(FilePath(projectRoot, platformId, section), unreadable);
     const auto it = file.find(section);
     return it != file.end() && it->is_object() ? *it : nlohmann::json::object();
+}
+
+Deki::Component* SectionCopy(const std::string& projectRoot, const std::string& platformId, const std::string& section)
+{
+    std::string known;
+    const Deki::SettingsTypeInfo* info = SectionNamed(section, known);
+    Deki::Component* copy = info ? ProjectsCopy(*info) : nullptr;
+    if (!copy)
+    {
+        return nullptr;
+    }
+    const nlohmann::json values = Values(projectRoot, platformId, section);
+    for (const Deki::PropertyInfo* prop : Deki::Scene::AllProperties(*info->meta))
+    {
+        const auto own = values.find(prop->name);
+        if (own != values.end())
+        {
+            // A value the property does not take leaves the project's.
+            Deki::Scene::PropertyFromJson(copy, *prop, *own);
+        }
+    }
+    return copy;
 }
 
 bool Set(const std::string& projectRoot, const std::string& platformId, const std::string& section,
@@ -235,14 +272,10 @@ PlatformSettingsView::PlatformSettingsView(const std::string& projectRoot, const
             if (!copy)
             {
                 // The project's values first, then the platform's over them.
-                copy = info.meta->createFunc();
+                copy = ProjectsCopy(info);
                 if (!copy)
                 {
                     break;
-                }
-                for (const Deki::PropertyInfo* each : Deki::Scene::AllProperties(*info.meta))
-                {
-                    Deki::Scene::PropertyFromJson(copy, *each, Deki::Scene::PropertyToJson(info.instance, *each));
                 }
             }
             if (Deki::Scene::PropertyFromJson(copy, *prop, *own))
