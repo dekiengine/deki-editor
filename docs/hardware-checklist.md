@@ -115,6 +115,30 @@ Notes:
 ## Past releases
 
 ```
+Release:     0.50.1 candidate  (T-Deck Plus)
+Date:        2026-12-06
+Scene        fps   updateMs  renderMs  presentMs  freeInternal  freeExternal
+meadow       60.2  0.86      6.40      8.16       38694         7219380
+effects      60.2  0.85      8.37      6.32       59547         7262236
+widgets      60.8  1.90      1.90      0.00       8855          7236684
+menu         60.8  1.00      1.00      0.00       49395         7592496
+Notes: deki-demo at 0.50.0 updated with the 0.50.1 editor, so it has
+deki-audio (and deki-i2s), which 0.50.0's update left out. Built and flashed
+from the editor; scenes opened over USB with DEKI:SCENE, stats averaged over
+four reads. The released 0.50.0 demo (no deki-audio) measures the same within
+0.4 KB of internal RAM. Against 0.30.0 (no 0.40 numbers were recorded):
+times within 1 ms; internal RAM up on meadow, effects and menu, but widgets
+keeps only 8.8 KB of its old 16 KB reserve, and meadow has 9% less external
+free (the 5% rule fails there). Both were already in 0.50.0. Menu and meadow
+switched ten times: free memory unchanged. Screenshots of every scene draw
+correctly; the LoRa status box is two and a half lines tall for three lines
+of text, top and bottom cut (the demo's layout, since October). GPS sees 19
+satellites indoors without stalling the frame. By hand: touch, keyboard and
+trackball pass. LoRa (no second device), SD-card assets and the speaker (no
+scene plays a sound) not checked.
+```
+
+```
 Release:     0.30.0  (T-Deck Plus)
 Date:        2026-11-07
 Scene        fps   updateMs  renderMs  presentMs  freeInternal  freeExternal
