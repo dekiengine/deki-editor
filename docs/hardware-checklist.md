@@ -132,7 +132,11 @@ because the script opened it within a second of boot (opening the USB port
 resets the board): its objects took internal RAM before the first frame
 made the display's 15 KB of DMA bands, which then left 1.1 KB. Opened from
 the menu it keeps 24111 (16 KB of DMA-capable RAM plus 7.7 KB of RTC RAM).
-A game whose first scene is that full would hit the same. Meadow has 9% less
+A game whose first scene is that full hit the same; fixed for 0.50.1
+(deki-display makes its bands before a scene loads, with deki-rendering
+saying frames are whole): opened 0.5 s after boot widgets now keeps 24175,
+updateMs 2.71 as its last objects live in PSRAM, other scenes unchanged
+within 0.8 KB and their times within 0.05 ms. Meadow has 9% less
 external free (the 5% rule fails there): the tiled map's scrolling copy
 (574 KB, 0.40) and deki-display's two frames for sending from the other core
 (300 KB, 0.50). Both were already in 0.50.0. Menu and meadow
