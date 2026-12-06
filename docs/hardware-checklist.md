@@ -127,9 +127,15 @@ deki-audio (and deki-i2s), which 0.50.0's update left out. Built and flashed
 from the editor; scenes opened over USB with DEKI:SCENE, stats averaged over
 four reads. The released 0.50.0 demo (no deki-audio) measures the same within
 0.4 KB of internal RAM. Against 0.30.0 (no 0.40 numbers were recorded):
-times within 1 ms; internal RAM up on meadow, effects and menu, but widgets
-keeps only 8.8 KB of its old 16 KB reserve, and meadow has 9% less external
-free (the 5% rule fails there). Both were already in 0.50.0. Menu and meadow
+times within 1 ms; internal RAM up on every scene. Widgets shows 8855 above
+because the script opened it within a second of boot (opening the USB port
+resets the board): its objects took internal RAM before the first frame
+made the display's 15 KB of DMA bands, which then left 1.1 KB. Opened from
+the menu it keeps 24111 (16 KB of DMA-capable RAM plus 7.7 KB of RTC RAM).
+A game whose first scene is that full would hit the same. Meadow has 9% less
+external free (the 5% rule fails there): the tiled map's scrolling copy
+(574 KB, 0.40) and deki-display's two frames for sending from the other core
+(300 KB, 0.50). Both were already in 0.50.0. Menu and meadow
 switched ten times: free memory unchanged. Screenshots of every scene draw
 correctly; the LoRa status box is two and a half lines tall for three lines
 of text, top and bottom cut (the demo's layout, since October). GPS sees 19
