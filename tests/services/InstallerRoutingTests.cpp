@@ -365,6 +365,88 @@ TEST(PackageDependencies, MissingDependenciesOfAnInstalledPackageAreInstalled)
     }
 }
 
+// An update reads what the new version requires from its package.json. The
+// list held before is the old version's, from the lock: deki-lilygo-boards
+// 0.50.0 added deki-audio, and updating to it never installed deki-audio.
+TEST(PackageDependencies, AnUpdateResolvesWhatTheNewVersionRequires)
+{
+    // Writes the new version's package.json, as a clone would.
+    class UpdatingInstaller : public StubInstaller
+    {
+    public:
+        UpdatingInstaller()
+            : StubInstaller("stub")
+        {
+        }
+        void Install(const std::string& projectPath, const PackageEntry& pkg, const std::string&,
+                     PackageCallback callback) override
+        {
+            const fs::path dir = fs::path(projectPath) / "packages" / pkg.id;
+            fs::create_directories(dir);
+            std::ofstream(dir / "package.json") << R"({"name":"deki-board","requires":["deki-display","deki-audio"]})";
+            callback(true, "");
+        }
+    };
+    class RecordingInstaller : public StubInstaller
+    {
+    public:
+        RecordingInstaller()
+            : StubInstaller(PackageManager::kDekiInstallerId)
+        {
+        }
+        void Install(const std::string&, const PackageEntry& pkg, const std::string&,
+                     PackageCallback callback) override
+        {
+            installed.push_back(pkg.id);
+            callback(true, "");
+        }
+        std::vector<std::string> installed;
+    };
+
+    TempProject project;
+    PackageManager mgr(nullptr);
+    mgr.GetPackages().clear();
+    PackageEntry board;
+    board.id = "deki-board";
+    board.name = "deki-board";
+    board.declaredInManifest = true;
+    board.isInstalled = true;
+    board.installedVersion = "1.0.0";
+    board.requiredPackages = { "deki-display" };  // 1.0.0's, from the lock
+    mgr.GetPackages().push_back(board);
+    PackageEntry display;
+    display.id = "deki-display";
+    display.name = "deki-display";
+    display.resolvedBy = "deki-board";
+    display.isInstalled = true;
+    mgr.GetPackages().push_back(display);
+
+    UpdatingInstaller updating;
+    mgr.InstallWithDependencies(project.dir.string(), board, "2.0.0", &updating, [](bool, const std::string&) {});
+
+    PackageEntry* audio = nullptr;
+    for (PackageEntry& p : mgr.GetPackages())
+    {
+        if (p.id == "deki-board")
+        {
+            EXPECT_EQ(p.requiredPackages, (std::vector<std::string>{ "deki-display", "deki-audio" }));
+        }
+        if (p.id == "deki-audio")
+        {
+            audio = &p;
+        }
+    }
+    ASSERT_NE(audio, nullptr) << "the new requirement is resolved";
+    EXPECT_EQ(audio->resolvedBy, "deki-board");
+    EXPECT_FALSE(audio->isInstalled);
+
+    // With a source to install from (no registry here), it is installed.
+    audio->url = "https://github.com/dekiengine/deki-audio";
+    RecordingInstaller recording;
+    EXPECT_EQ(mgr.InstallMissingDependencies(project.dir.string(), &recording),
+              std::vector<std::string>{ "deki-audio" });
+}
+
 // The lock records the commit each package's version is (from the installer's
 // .deki-package.json), so a restore can tell when a tag was moved. A package
 // not on disk yet keeps the commit the lock already had.

@@ -993,7 +993,10 @@ void PackageManager::InstallWithDependencies(const std::string& projectPath, con
                 installed.isInstalled = true;
                 installed.installedVersion = version;
 
-                if (installed.requiredPackages.empty())
+                // What this version requires, read from its package.json every
+                // time. The list already held is the old version's (from the
+                // lock), so an update that adds a requirement never installed
+                // it: deki-lilygo-boards 0.50.0 came without deki-audio.
                 {
                     namespace fs = std::filesystem;
                     std::string repoName = installed.name;
@@ -1011,13 +1014,15 @@ void PackageManager::InstallWithDependencies(const std::string& projectPath, con
                             std::ifstream f(packageJson);
                             nlohmann::json j;
                             f >> j;
+                            std::vector<std::string> required;
                             if (j.contains("requires") && j["requires"].is_array())
                             {
                                 for (const auto& r : j["requires"])
                                 {
-                                    installed.requiredPackages.push_back(r.get<std::string>());
+                                    required.push_back(r.get<std::string>());
                                 }
                             }
+                            installed.requiredPackages = std::move(required);
                         }
                         catch (const std::exception& e)
                         {

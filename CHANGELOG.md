@@ -4,6 +4,15 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Fixed
+- **Updating a package installs what its new version requires.** The editor
+  kept the old version's list of requirements, so a requirement the new
+  version added was never installed: updating `deki-lilygo-boards` to 0.50.0
+  left out `deki-audio`, and the T-Deck's speaker with it. The list is read
+  from the installed version's `package.json` after every install.
+
 ## 0.50.0 - 2026-12-05
 
 ### In the packages
