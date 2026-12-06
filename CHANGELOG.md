@@ -4,7 +4,19 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
-## Unreleased
+## 0.50.1 - 2026-12-06
+
+### In the packages
+Released with this editor; each package's changelog has the details.
+- **`deki-display` 0.50.1:** a board whose first scene is full of objects
+  keeps its memory for drivers. The display made its 15 KB of send buffers
+  on the first frame, after that scene had used internal RAM down to what
+  is kept for drivers, which left a T-Deck 1.1 KB for SD-card transfers and
+  audio. It now makes them before a scene loads. Needs `deki-rendering`
+  0.50.1.
+- **`deki-rendering` 0.50.1:** builds for a Pico again (0.50.0 failed on
+  `std::mutex`, which the Pico SDK's C++ library does not have), and tells
+  the display before a scene loads that frames are drawn whole.
 
 ### Fixed
 - **Updating a package installs what its new version requires.** The editor
