@@ -92,7 +92,7 @@ jobs:
       # The runner image ships MSYS2 at C:\msys64, which is where the editor's
       # CMakeLists looks for g++ (see the top of CMakeLists.txt); release: false
       # keeps that location and only updates the packages.
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2
         with:
           msystem: MINGW64
           release: false
@@ -491,7 +491,7 @@ jobs:
         with:
           submodules: false
       - uses: ./.github/actions/checkout-with-engine
-      - uses: msys2/setup-msys2@v2
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2
         with:
           msystem: MINGW64
           release: false
