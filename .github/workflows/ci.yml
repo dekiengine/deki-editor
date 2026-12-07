@@ -193,7 +193,7 @@ jobs:
     # Ubuntu 24.04 with GCC 16 and the build dependencies installed
     # (tools/ci/docker/linux-build); the toolchain PPA is not touched here.
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -411,7 +411,7 @@ jobs:
     # Ubuntu 24.04 with GCC 16 and the build dependencies installed
     # (tools/ci/docker/linux-build); the toolchain PPA is not touched here.
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -533,7 +533,7 @@ jobs:
     # Ubuntu 24.04 with GCC 16 and the build dependencies installed
     # (tools/ci/docker/linux-build); the toolchain PPA is not touched here.
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -629,7 +629,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -749,7 +749,7 @@ jobs:
     # Ubuntu 24.04 with GCC 16 and the build dependencies installed
     # (tools/ci/docker/linux-build); the toolchain PPA is not touched here.
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
@@ -802,7 +802,7 @@ jobs:
     # Ubuntu 24.04 with GCC 16 and the build dependencies installed
     # (tools/ci/docker/linux-build); the toolchain PPA is not touched here.
     container:
-      image: ghcr.io/dekiengine/deki-linux-build:1
+      image: ghcr.io/dekiengine/deki-linux-build:2
       credentials:
         username: ${{ github.actor }}
         password: ${{ secrets.GITHUB_TOKEN }}
