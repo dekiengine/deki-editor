@@ -369,7 +369,7 @@ def settings_type_names(data):
 
 
 # Category artwork shared with the website, one PNG per package id. Generated
-# by hugo-dekiengine/tools/make-package-covers.py and copied in; Doxyfile.package
+# by deki-web/tools/make-package-covers.py and copied in; Doxyfile.package
 # points IMAGE_PATH here.
 COVERS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "covers")
 COVERS = __import__("pathlib").Path(COVERS)
@@ -977,7 +977,7 @@ def main(argv):
     ap.add_argument("--guides", help="the editor guides to add as pages (deki-editor/docs)")
     ap.add_argument("--editor-root", default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."),
                     help="deki-editor checkout, for its translation tables")
-    ap.add_argument("--site", help="the website checkout (hugo-dekiengine), for translated package summaries")
+    ap.add_argument("--site", help="the website checkout (deki-web), for translated package summaries")
     a = ap.parse_args(argv)
     for p in generate(a.metadata, a.out_dir, a.packages, a.registry, a.packages_out, a.main_url,
                       a.language, a.editor_root, a.site, a.guides):

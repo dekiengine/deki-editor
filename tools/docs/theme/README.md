@@ -39,7 +39,7 @@ keep it short and keep internal detail here instead.
 ## The Discord link
 
 The bar links to `https://dekiengine.com/discord`, not to a `discord.gg`
-invite. The invite is written once, in `hugo-dekiengine/hugo.toml`, and that
+invite. The invite is written once, in `deki-web/hugo.toml`, and that
 short link is what lets it be rotated in one place instead of in every README,
 page and site that ever quoted it.
 

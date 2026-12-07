@@ -2,7 +2,7 @@
  *
  * The palette, the fonts and the square-cornered schematic look are
  * dekiengine.com's, so the docs and the site read as one product. The site's
- * values live in hugo-dekiengine/static/css/main.css; the accent is also
+ * values live in deki-web/static/css/main.css; the accent is also
  * EditorTheme.h's Accent, which is why the editor matches too.
  *
  * Loaded last of the three stylesheets, but being last is not enough on its

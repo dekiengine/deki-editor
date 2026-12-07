@@ -233,7 +233,7 @@ def main(argv):
         cand = os.path.join(root, "..", "deki-registry", "index.json")
         registry_file = cand if os.path.isfile(cand) else None
 
-    site_dir = os.path.join(root, "..", "hugo-dekiengine")
+    site_dir = os.path.join(root, "..", "deki-web")
     languages = a.languages.split(",") if a.languages else list(localize.LABELS)
     doxygen = find_doxygen(docs_dir)
     version = engine_version(root)

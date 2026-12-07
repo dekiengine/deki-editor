@@ -9,7 +9,7 @@
 #         packages/deki-*/        every dekiengine package listed in the registry
 #         deki-demo/              the demo project
 #         deki-registry/          the package registry
-#         hugo-dekiengine/        the website (only with --with-site)
+#         deki-web/               the website (only with --with-site)
 #         .vscode/settings.json   Source Control shows every repo above
 #
 # Run it on a new machine to clone everything, and again whenever you switch
@@ -36,7 +36,7 @@
 #     --root DIR    workspace folder (default: the folder that holds deki-editor/)
 #     --ssh         clone with git@github.com: URLs instead of https://
 #     --no-pull     fetch and report, but do not update anything
-#     --with-site   also clone hugo-dekiengine (a push to its main DEPLOYS the site)
+#     --with-site   also clone deki-web (a push to its main DEPLOYS the site)
 
 set -uo pipefail
 
@@ -73,7 +73,7 @@ REPOS=(
     "deki-demo dekiengine/deki-demo"
     "deki-registry dekiengine/registry"
 )
-[[ $WITH_SITE == 1 ]] && REPOS+=("hugo-dekiengine dekiengine/hugo-dekiengine")
+[[ $WITH_SITE == 1 ]] && REPOS+=("deki-web dekiengine/deki-web")
 
 # Packages come from the registry, so a new package shows up without editing
 # this script. The published index first; a local registry checkout if offline.
