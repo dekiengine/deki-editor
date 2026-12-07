@@ -29,7 +29,7 @@ RUN apt-get update \
  && bash /tmp/add_toolchain_ppa.sh \
  && apt-get update \
  && apt-get install -y --no-install-recommends \
-      g++-16 gcc-16 cmake ninja-build ccache git curl pkg-config patchelf xvfb \
+      g++-16 gcc-16 cmake ninja-build ccache git curl wget pkg-config patchelf xvfb \
       python3 python3-venv libusb-1.0-0 openssh-client xz-utils unzip zstd file \
       libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
       libxss-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \

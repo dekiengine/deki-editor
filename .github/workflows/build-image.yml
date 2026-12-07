@@ -28,7 +28,7 @@ env:
   # Bumped with every change to what the image installs; ci.yml and
   # release.yml name this tag, so a job never runs in an image it was not
   # written for.
-  IMAGE_TAG: "1"
+  IMAGE_TAG: "2"
 
 jobs:
   linux-build:
