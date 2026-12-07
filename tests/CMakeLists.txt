@@ -825,6 +825,16 @@ deki_add_package_tests(deki-raspberrypi-integration TARGET DekiRaspberryPiIntegr
 deki_add_package_tests(deki-clockworkpi-boards TARGET DekiClockworkPiBoardsTests
                        SOURCES PicoCalcKeys.cpp PicoCalcController.cpp PicoCalcKeyboard.cpp PicoCalc.cpp)
 
+# deki-mali off a Mali: the GPU properties and counter dumps the reader
+# decodes, fed as the driver's bytes; and the Mali Offline Compiler's reports,
+# GPU names and installs, without malioc. The compiler's file is included by
+# its test (its parser is private to it), so it is not named here; deki-
+# rendering's ShaderCost.cpp is the registry that file adds itself to.
+deki_add_package_tests(deki-mali TARGET DekiMaliTests NEEDS_EDITOR
+                       SOURCES MaliCounters.cpp ../deki-rendering/editor/ShaderCost.cpp
+                       DEFINES DEKI_RENDERING_EXPORTS
+                       LIBS nlohmann_json::nlohmann_json)
+
 # The state machine interpreter. The action library is left out: its actions
 # reach into objects, scenes, deki-2d and deki-tween, which would make this a
 # project-shaped build. The tests register their own behaviour for two of the
