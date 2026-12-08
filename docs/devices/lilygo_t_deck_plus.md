@@ -1,18 +1,22 @@
-A pocket computer with a keyboard, a trackball, a touch screen, GPS and a LoRa radio.
+A pocket computer with a keyboard, a trackball, a touch screen, GPS and a LoRa radio. Provided by LilyGO.
 
-## What is set up for you
+## Status
 
-Display, backlight, touch, keyboard, trackball, SD card, GPS and LoRa. Keys arrive like a desktop keyboard's.
+- **Works:** display, backlight, touch, keyboard, trackball, SD card, GPS, LoRa.
+- **Not yet:** speaker, microphone, battery reading.
 
-Not set up yet: speaker, microphone and battery reading.
+## Controls
 
-## Good to know
+- The keyboard arrives like a desktop keyboard.
+- The trackball moves a pointer and clicks. For arrow keys and Enter, set its **Mode** to **Keys** in your copy of the boot scene.
 
-- The trackball moves a pointer and clicks. Set its **Mode** to **Keys** in your copy of the boot scene for arrow keys and Enter.
-- Your game's assets are in the flash, so it runs with no SD card. A game too big for the flash can keep them on the card with **Storage > Assets: External storage**, and then needs one.
-- LoRa is set for Europe: 868.1 MHz, 14 dBm, 1% duty cycle. Change **Frequency** in your copy for another region, such as 915 MHz in the Americas.
-- If dark colours look pink and white looks green, turn on **Swap Bytes** in the display's settings.
-- If the device does not show up as a port, hold BOOT (the trackball click), press RESET and release BOOT.
+## Tips
+
+- Assets live in the flash, so no SD card is needed. A game too big for the flash can use **Storage > Assets: External storage**, and then needs a card.
+- LoRa is set for Europe: 868.1 MHz, 14 dBm, 1% duty cycle. Change **Frequency** in your copy for your region, such as 915 MHz in the Americas.
+- Dark colours pink and white green? Turn on **Swap Bytes** in the display's settings.
+- No port in the targets? Hold BOOT (the trackball click), press RESET, release BOOT.
+- It also runs your game as an app inside Tactility OS: see [deki-tactility-integration](https://dekiengine.com/packages/tactility-integration/).
 
 ## Pins
 

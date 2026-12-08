@@ -860,9 +860,13 @@ def board_pages(packages_dir, guides_dir, out_dir):
         lines += [f"## {L.ui('Specifications')}", "", f"| {L.ui('Part')} | {L.ui('Detail')} |", "| --- | --- |"]
         lines += [f"| {L.ui(label)} | {value} |" for label, value in board_specs(platform)]
         button = BUILD_BUTTONS.get(platform.get("framework"), "Build & Flash")
+        if platform.get("frameworkOptions", {}).get("loaderOffset"):
+            button = "Build"  # its boot menu loads the game from the SD card; nothing is flashed
         lines += ["", f"## {L.ui('Use this device')}", "",
                   "1. " + L.ui("In the {panel}, install {package}.", panel=f"**{L.tr('Package Manager')}**", package=f"`{package}`"),
-                  "2. " + L.ui("In the {panel}, choose {board}.", panel=f"**{L.tr('Build Panel')}**", board=f"**{title}**"),
+                  # A lone " (as in 9") makes Doxygen print the rest of the page's markup as text.
+                  "2. " + L.ui("In the {panel}, choose {board}.", panel=f"**{L.tr('Build Panel')}**",
+                               board="**" + title.replace('"', "&quot;") + "**"),
                   "3. " + L.ui("Press {button}.", button=f"**{L.tr(button)}**"), ""]
         if rest:
             lines += [rest, ""]

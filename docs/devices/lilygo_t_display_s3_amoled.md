@@ -1,15 +1,15 @@
-A slim device with a bright 1.91 inch AMOLED screen, with or without touch.
+A slim device with a 1.91-inch AMOLED screen, with or without touch. Provided by LilyGO.
 
-## What is set up for you
+## Status
 
-Display and touch.
+- **Works:** display, touch.
 
-## Good to know
+## Tips
 
-- There is no SD card slot, so your game's assets are always in the flash: about 13 MB of the 16 MB.
-- An AMOLED has no backlight. Brightness is a command to the panel, which Deki sends when the screen turns off and on.
-- On the version without touch, nothing answers and the boot is not slowed by it.
-- If the device does not show up as a port, hold BOOT, press RESET and release BOOT.
+- No SD card slot: assets always live in the flash, about 13 MB of the 16 MB.
+- An AMOLED has no backlight. Deki sends brightness to the panel when the screen turns off and on.
+- On the version without touch, nothing answers and the boot is not slowed.
+- No port in the targets? Hold BOOT, press RESET, release BOOT.
 
 ## Pins
 
