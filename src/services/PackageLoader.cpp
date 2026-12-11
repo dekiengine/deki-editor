@@ -1266,7 +1266,7 @@ std::string PackageLoader::ResolveEnginePath(const std::string& buildDir)
     }
 
     {
-        const std::string path = ReadCMakeCacheVar(buildDir, "DEKI_ENGINE_PATH");
+        const std::string path = ReadCMakeCachePath(buildDir, "DEKI_ENGINE_PATH");
         if (!path.empty() && fs::exists(path))
         {
             return path;

@@ -21,6 +21,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+- **A project inside a folder called `tests` builds again.** Package and
+  firmware builds left out every source whose full path held `/tests/`, so
+  a project at `D:/deki/tests/<name>` built its package DLLs empty and
+  deki-rendering failed to link. Only `tests/` and `generated/` inside the package itself
+  are left out now.
 - **Moving around the Scene View no longer stutters on a big scene.** A pan
   or a zoom drew the whole canvas again, about 100 ms on a full-screen
   dashboard, so the picture lagged behind the mouse and the editor hitched.
@@ -33,6 +38,34 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   checked nothing stood in for them.
 - `DekiSDL3IntegrationTests` gets `SDL3.dll` beside it, so a build folder
   that builds the tests without the editor can list and run them.
+- **A project or editor checkout moved or copied by hand opens and builds.**
+  CMake trees keep absolute paths, so a moved project failed to build with
+  `CMakeCache.txt directory is different`, firmware builds kept compiling
+  the engine in its old place, and after the checkout moved, package builds
+  looked for SDL3's headers where the editor's build folder used to be.
+  Opening a project now removes the trees under `generated/build` that were
+  made for another place (all of them when the project moved, the firmware
+  trees when the engine moved), and the next build makes them again. Paths
+  read from the editor's own CMake cache follow its build folder to where it
+  is now (`ReadCMakeCachePath`, `PathRelocation.h`), so a moved editor needs
+  no new configure. Nothing to do in a project.
+- A crash-recovery snapshot records its scene's place in the project too, so
+  restoring it after the project moved saves into the project, not into the
+  folder it was in.
+- A package link (junction) whose folder is gone is reported, with what to
+  do, instead of the install cloning into it.
+- Deleting a folder (a package clone, a moved build tree) no longer stops at
+  paths longer than 260 characters. A firmware tree a few folders deeper
+  than usual passes that inside ESP-IDF's managed components, and the
+  delete failed there with "Access denied" and left the tree half removed.
+- Restoring a project's missing packages no longer deletes a
+  `CMakeLists.txt` in the project's own folder. It meant to delete the
+  generated one under `generated/`, so the next build would pick up the new
+  packages, and looked in the wrong folder.
+- The desktop build's configure check reads the generated `CMakeLists.txt`
+  too; it looked for one in the project's own folder, which is not there.
+- A project's generated `PluginExports.cpp` no longer has comments after
+  code on the same line.
 
 ## 0.50.1 - 2026-12-06
 

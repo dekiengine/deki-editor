@@ -535,6 +535,7 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/hot_reload/SourceChangeDetector.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/hot_reload/PluginPromotion.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/BuiltLibraries.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/services/BuildTreeRelocation.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/HostedRename.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProjectUpgrade.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProjectChecks.cpp

@@ -154,11 +154,117 @@ inline bool AtomicWriteFile(const std::string& path, std::string_view content, s
     return ReplaceFileWith(tmp, target, err, durable);
 }
 
+#ifdef _WIN32
+namespace FileIODetail
+{
+
+/// `path` as Win32 takes it past MAX_PATH (260 characters): absolute,
+/// normalised, with backslashes and the \\?\ prefix. A project a few folders
+/// down already passes it inside ESP-IDF's managed components, and the
+/// standard library's calls fail there.
+inline std::wstring ExtendedLengthPath(const std::filesystem::path& path)
+{
+    std::error_code ec;
+    std::filesystem::path absolute = std::filesystem::absolute(path, ec);
+    if (ec)
+    {
+        absolute = path;
+    }
+    std::wstring text = absolute.lexically_normal().make_preferred().wstring();
+    if (text.rfind(L"\\\\?\\", 0) == 0)
+    {
+        return text;
+    }
+    // The prefix turns off all parsing, so a trailing separator would be kept
+    // and break the joins below.
+    while (text.size() > 3 && text.back() == L'\\')
+    {
+        text.pop_back();
+    }
+    if (text.rfind(L"\\\\", 0) == 0)
+    {
+        return L"\\\\?\\UNC\\" + text.substr(2);
+    }
+    return L"\\\\?\\" + text;
+}
+
+/// RemoveTree on Windows, over extended-length paths. Sets `error` to the
+/// Win32 error of the first entry that could not be removed.
+inline bool RemoveTreeWin32(const std::wstring& path, DWORD& error)
+{
+    const DWORD attributes = GetFileAttributesW(path.c_str());
+    if (attributes == INVALID_FILE_ATTRIBUTES)
+    {
+        const DWORD lastError = GetLastError();
+        if (lastError == ERROR_FILE_NOT_FOUND || lastError == ERROR_PATH_NOT_FOUND)
+        {
+            return true;
+        }
+        error = lastError;
+        return false;
+    }
+
+    const bool directory = (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0;
+    // A junction or directory link is removed as the entry it is; its target
+    // is never entered.
+    if (directory && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) == 0)
+    {
+        // Listed first: removing entries while iterating the same directory is
+        // not reliable.
+        std::vector<std::wstring> children;
+        WIN32_FIND_DATAW data;
+        const HANDLE find = FindFirstFileW((path + L"\\*").c_str(), &data);
+        if (find == INVALID_HANDLE_VALUE)
+        {
+            error = GetLastError();
+            return false;
+        }
+        do
+        {
+            const std::wstring_view name = data.cFileName;
+            if (name != L"." && name != L"..")
+            {
+                children.push_back(path + L"\\" + data.cFileName);
+            }
+        } while (FindNextFileW(find, &data));
+        const DWORD listError = GetLastError();
+        FindClose(find);
+        if (listError != ERROR_NO_MORE_FILES)
+        {
+            error = listError;
+            return false;
+        }
+        for (const std::wstring& child : children)
+        {
+            if (!RemoveTreeWin32(child, error))
+            {
+                return false;
+            }
+        }
+    }
+
+    // Git keeps its pack files read-only, and Windows refuses to delete those.
+    if ((attributes & FILE_ATTRIBUTE_READONLY) != 0)
+    {
+        const DWORD writable = attributes & ~(FILE_ATTRIBUTE_READONLY | FILE_ATTRIBUTE_DIRECTORY);
+        SetFileAttributesW(path.c_str(), writable != 0 ? writable : FILE_ATTRIBUTE_NORMAL);
+    }
+    if (!(directory ? RemoveDirectoryW(path.c_str()) : DeleteFileW(path.c_str())))
+    {
+        error = GetLastError();
+        return false;
+    }
+    return true;
+}
+
+}  // namespace FileIODetail
+#endif
+
 /// True when `path` is a symbolic link or, on Windows, a junction.
 inline bool IsLinkOrJunction(const std::filesystem::path& path)
 {
 #ifdef _WIN32
-    const DWORD attributes = GetFileAttributesW(path.c_str());
+    const DWORD attributes = GetFileAttributesW(FileIODetail::ExtendedLengthPath(path).c_str());
     return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_REPARSE_POINT) != 0;
 #else
     std::error_code ec;
@@ -169,12 +275,25 @@ inline bool IsLinkOrJunction(const std::filesystem::path& path)
 /// Deletes `path` and everything under it, like std::filesystem::remove_all,
 /// including read-only files: git keeps its pack files read-only, and
 /// remove_all cannot delete those on Windows. A link or junction is removed as
-/// a link; what it points to is never entered or changed. True when nothing is
-/// left at `path`.
+/// a link; what it points to is never entered or changed. Paths longer than
+/// MAX_PATH are removed too. True when nothing is left at `path`.
 inline bool RemoveTree(const std::filesystem::path& path, std::error_code& ec)
 {
-    namespace fs = std::filesystem;
     ec.clear();
+#ifdef _WIN32
+    if (path.empty())
+    {
+        return true;
+    }
+    DWORD error = ERROR_SUCCESS;
+    if (!FileIODetail::RemoveTreeWin32(FileIODetail::ExtendedLengthPath(path), error))
+    {
+        ec = std::error_code(static_cast<int>(error), std::system_category());
+        return false;
+    }
+    return true;
+#else
+    namespace fs = std::filesystem;
     std::error_code statusEc;
     const fs::file_status status = fs::symlink_status(path, statusEc);
     if (statusEc || !fs::exists(status))
@@ -184,19 +303,7 @@ inline bool RemoveTree(const std::filesystem::path& path, std::error_code& ec)
 
     if (IsLinkOrJunction(path))
     {
-#ifdef _WIN32
-        // A junction or directory link is a directory entry; removing it
-        // leaves its target alone.
-        const DWORD attributes = GetFileAttributesW(path.c_str());
-        const BOOL removed =
-            (attributes & FILE_ATTRIBUTE_DIRECTORY) != 0 ? RemoveDirectoryW(path.c_str()) : DeleteFileW(path.c_str());
-        if (!removed)
-        {
-            ec = std::error_code(static_cast<int>(GetLastError()), std::system_category());
-        }
-#else
         fs::remove(path, ec);
-#endif
         return !ec;
     }
 
@@ -229,6 +336,7 @@ inline bool RemoveTree(const std::filesystem::path& path, std::error_code& ec)
 
     fs::remove(path, ec);
     return !ec;
+#endif
 }
 
 }  // namespace DekiEditor

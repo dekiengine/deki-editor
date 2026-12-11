@@ -33,6 +33,7 @@
 #include "services/PackageRestore.h"
 #include "services/PackageIntegrity.h"
 #include "services/BuiltLibraries.h"
+#include "services/BuildTreeRelocation.h"
 #include <deki-editor/build/PlatformTemplates.h>
 #include "services/Prerequisites.h"
 #include "services/FileDialogs.h"
@@ -187,6 +188,23 @@ bool EditorApp::OpenProject(const std::string& path)
                        "deletes files there, which would reach the folder it points to. Make it a plain folder.",
                        path.c_str(), dir.string().c_str());
         return false;
+    }
+
+    // A project, or the checkout this editor runs from, that was moved or
+    // copied by hand leaves CMake trees that only build in the old place.
+    // They are disposable, so they go now, before anything builds.
+    if (const DekiEditor::BuildTreeReset reset =
+            DekiEditor::ResetMovedBuildTrees(path, DekiEditor::EditorSettings::GetEnginePath());
+        !reset.reason.empty())
+    {
+        DEKI_LOG_EDITOR("[EditorApp] Build folders reset, %s (%zu removed)", reset.reason.c_str(),
+                        reset.removed.size());
+        if (!reset.failure.empty())
+        {
+            DEKI_LOG_WARNING("[EditorApp] Could not remove a moved build folder, %s. Close what has it open, "
+                             "then reopen the project.",
+                             reset.failure.c_str());
+        }
     }
 
     // Before anything can save the project, which rewrites the version these

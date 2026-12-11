@@ -75,6 +75,8 @@ set(TEST_SOURCES
     services/PrerequisitesTests.cpp
     services/BuildLoadTests.cpp
     services/CMakeCacheReaderTests.cpp
+    services/PathRelocationTests.cpp
+    services/BuildTreeRelocationTests.cpp
     services/RegistrySourceTests.cpp
     services/ProjectScaffoldTests.cpp
     services/ScriptTemplateTests.cpp

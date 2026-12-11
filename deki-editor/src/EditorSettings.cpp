@@ -290,7 +290,7 @@ std::string EditorSettings::GetDepsDir()
         return (fs::path(sdk) / "_deps").string();
     }
     const std::string buildDir = GetBuildDir();
-    const std::string fromCache = ReadCMakeCacheVar(buildDir, "FETCHCONTENT_BASE_DIR");
+    const std::string fromCache = ReadCMakeCachePath(buildDir, "FETCHCONTENT_BASE_DIR");
     if (!fromCache.empty() && fs::exists(fromCache))
     {
         return fs::weakly_canonical(fs::path(fromCache)).string();
@@ -312,20 +312,34 @@ std::string EditorSettings::GetCMakeLocationArgs()
 
     // Where the editor's own configure put SDL3's headers and link library
     // (a prebuilt archive on Windows, a source build elsewhere); generated
-    // package builds compile against the same ones. When the cache does not
-    // have them, the generated file uses the source layout.
-    const std::string buildDir = GetBuildDir();
-    const std::string sdl3Include = ReadCMakeCacheVar(buildDir, "DEKI_SDL3_INCLUDE_DIR");
-    const std::string sdl3Lib = ReadCMakeCacheVar(buildDir, "DEKI_SDL3_LIB_DIR");
-    if (!sdl3Include.empty())
-    {
-        args += " -DDEKI_SDL3_INCLUDE_DIR=\"" + toCMakePath(sdl3Include) + "\"";
-    }
-    if (!sdl3Lib.empty())
-    {
-        args += " -DDEKI_SDL3_LIB_DIR=\"" + toCMakePath(sdl3Lib) + "\"";
-    }
+    // package builds compile against the same ones. Always passed, empty when
+    // unknown: a project cache keeps a value it was once given, and a stale
+    // one would win over the generated file's source-layout fallback.
+    args += " -DDEKI_SDL3_INCLUDE_DIR=\"" + toCMakePath(GetSdl3IncludeDir()) + "\"";
+    args += " -DDEKI_SDL3_LIB_DIR=\"" + toCMakePath(GetSdl3LibDir()) + "\"";
     return args;
+}
+
+namespace
+{
+
+std::string ExistingEditorCacheDir(const char* name)
+{
+    const std::string dir = ReadCMakeCachePath(EditorSettings::GetBuildDir(), name);
+    std::error_code ec;
+    return !dir.empty() && fs::is_directory(dir, ec) ? dir : std::string();
+}
+
+}  // namespace
+
+std::string EditorSettings::GetSdl3IncludeDir()
+{
+    return ExistingEditorCacheDir("DEKI_SDL3_INCLUDE_DIR");
+}
+
+std::string EditorSettings::GetSdl3LibDir()
+{
+    return ExistingEditorCacheDir("DEKI_SDL3_LIB_DIR");
 }
 
 bool EditorSettings::GetPanelOpen(const std::string& panelName, bool defaultValue)

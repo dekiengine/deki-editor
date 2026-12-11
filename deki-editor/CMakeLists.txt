@@ -68,6 +68,7 @@ set(EDITOR_DLL_SOURCES
     src/ExecutableCMakeGen.cpp
     src/ProjectPaths.cpp
     src/CMakeCacheReader.cpp
+    src/PathRelocation.cpp
     src/EditorSettings.cpp
     src/ToolchainComponentManager.cpp
     src/FirmwareBuilderBase.cpp

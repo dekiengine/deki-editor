@@ -1,4 +1,5 @@
 #include <deki-editor/CMakeCacheReader.h>
+#include <deki-editor/PathRelocation.h>
 
 #include <filesystem>
 #include <fstream>
@@ -43,6 +44,18 @@ std::string ReadCMakeCacheVar(const std::string& buildDir, const std::string& na
         return value;
     }
     return "";
+}
+
+std::string ReadCMakeCachePath(const std::string& buildDir, const std::string& name)
+{
+    const std::string value = ReadCMakeCacheVar(buildDir, name);
+    const std::string recordedDir = ReadCMakeCacheVar(buildDir, "CMAKE_CACHEFILE_DIR");
+    if (value.empty() || recordedDir.empty())
+    {
+        return value;
+    }
+    const std::filesystem::path relocated = RelocateRecordedPath(value, recordedDir, buildDir);
+    return relocated == std::filesystem::path(value) ? value : relocated.generic_string();
 }
 
 }  // namespace DekiEditor

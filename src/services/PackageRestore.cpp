@@ -2,6 +2,7 @@
 #include <deki/LogSystem.h>
 #include <deki-editor/Localization.h>
 #include <deki-editor/Paths.h>
+#include <deki-editor/build/ProjectPaths.h>
 
 #include "PackageManager.h"
 #include "PackagePins.h"
@@ -212,7 +213,8 @@ IPackageInstaller* InstallerFor(PackageManager& mgr, const PackageEntry& pkg, co
 }
 
 // After installing anything, delete the generated CMakeLists so the next
-// build regenerates it with the new package set.
+// build regenerates it with the new package set. Only the generated one: a
+// CMakeLists.txt in the project's own folder is the user's.
 //
 // Same effect as HotReloadService::ForceNextBuild(), for a caller without that
 // service: RestoreMissingPackages runs during OpenProject, before the
@@ -220,7 +222,7 @@ IPackageInstaller* InstallerFor(PackageManager& mgr, const PackageEntry& pkg, co
 void InvalidateGeneratedBuildFiles(const std::string& projectPath)
 {
     std::error_code ec;
-    fs::remove(fs::path(projectPath) / "CMakeLists.txt", ec);
+    fs::remove(ProjectPaths::CMakeListsFile(projectPath), ec);
 }
 
 }  // namespace

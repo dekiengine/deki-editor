@@ -49,6 +49,14 @@ public:
     // folder is called build/.
     static std::string GetDepsDir();
 
+    // Where the editor's own configure put SDL3's headers
+    // (DEKI_SDL3_INCLUDE_DIR) and link library (DEKI_SDL3_LIB_DIR), followed
+    // to their place now when the checkout was moved. Empty when the editor's
+    // cache does not have them or they are gone; generated package builds
+    // then use the source layout.
+    static std::string GetSdl3IncludeDir();
+    static std::string GetSdl3LibDir();
+
     // CMake -D arguments that hand the editor's own locations to a project's
     // configure step. Generated project files never store these, so every
     // builder passes them on each configure; one function keeps them in sync.

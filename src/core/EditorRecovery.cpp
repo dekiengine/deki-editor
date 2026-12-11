@@ -23,6 +23,38 @@ namespace DekiEditor
 
 namespace fs = std::filesystem;
 
+namespace
+{
+
+/// `scenePath` relative to the project ("assets/main.scene"), or "" when it is
+/// untitled or outside the project.
+std::string ProjectRelativeScenePath(const std::string& scenePath, const std::string& projectPath)
+{
+    if (scenePath.empty())
+    {
+        return "";
+    }
+    const fs::path rel =
+        fs::path(scenePath).lexically_normal().lexically_relative(fs::path(projectPath).lexically_normal());
+    return (rel.empty() || *rel.begin() == "..") ? "" : rel.generic_string();
+}
+
+/// The scene a sidecar belongs to. "scene" is its place in the project, so a
+/// project moved or copied after a crash still restores into itself; older
+/// sidecars, and scenes outside the project, only have the absolute
+/// "originalPath".
+std::string SidecarScenePath(const nlohmann::json& meta, const std::string& projectPath)
+{
+    const std::string inProject = meta.value("scene", std::string{});
+    if (inProject.empty())
+    {
+        return meta.value("originalPath", std::string{});
+    }
+    return (fs::path(projectPath) / inProject).lexically_normal().generic_string();
+}
+
+}  // namespace
+
 std::string EditorRecovery::RecoveryDirFor(const std::string& projectPath)
 {
     const std::string dataDir = EditorPaths::GetEditorDataDir();
@@ -147,7 +179,7 @@ void EditorRecovery::ScanProject(const std::string& projectPath)
                 {
                     nlohmann::json meta;
                     f >> meta;
-                    rec.originalPath = meta.value("originalPath", std::string{});
+                    rec.originalPath = SidecarScenePath(meta, projectPath);
                     rec.savedAt = static_cast<std::time_t>(meta.value("savedAt", 0LL));
                 }
             }
@@ -316,10 +348,15 @@ bool EditorRecovery::WriteSnapshot(Deki::Scene* scene, const std::string& sceneP
             return false;
         }
 
-        // The sidecar records the original absolute path, so a restored scene
-        // saves to the user's asset, not to the recovery copy.
+        // The sidecar records the scene's own path, so a restored scene saves
+        // to the user's asset, not to the recovery copy: absolute, and its
+        // place in the project when it has one (see SidecarScenePath).
         nlohmann::json meta;
         meta["originalPath"] = scenePath;
+        if (const std::string inProject = ProjectRelativeScenePath(scenePath, projectPath); !inProject.empty())
+        {
+            meta["scene"] = inProject;
+        }
         // When the snapshot was taken, so the dialog can say how old it is.
         // Only a time() call: this also runs inside the crash handler, where
         // anything expensive risks losing the snapshot. Size and object count

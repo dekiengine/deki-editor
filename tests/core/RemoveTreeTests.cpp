@@ -78,3 +78,29 @@ TEST(RemoveTree, RemovesALinkWithoutTouchingItsTarget)
     EXPECT_TRUE(fs::exists(target / "keep.txt"));
     DekiEditor::RemoveTree(target, ec);
 }
+
+#ifdef _WIN32
+// A project copied a few folders down passes MAX_PATH (260 characters) inside
+// ESP-IDF's managed components; the whole tree must still go.
+TEST(RemoveTree, RemovesPathsLongerThanMaxPath)
+{
+    const fs::path root = FreshDir("deki_remove_tree_long");
+    std::wstring deep = LR"(\\?\)" + fs::absolute(root).lexically_normal().make_preferred().wstring();
+    const std::wstring segment(40, L'd');
+    while (deep.size() < 320)
+    {
+        deep += L"\\" + segment;
+        ASSERT_TRUE(CreateDirectoryW(deep.c_str(), nullptr)) << GetLastError();
+    }
+    const std::wstring file = deep + L"\\" + std::wstring(30, L'f') + L".txt";
+    const HANDLE handle =
+        CreateFileW(file.c_str(), GENERIC_WRITE, 0, nullptr, CREATE_NEW, FILE_ATTRIBUTE_READONLY, nullptr);
+    ASSERT_NE(handle, INVALID_HANDLE_VALUE) << GetLastError();
+    CloseHandle(handle);
+
+    std::error_code ec;
+    EXPECT_TRUE(DekiEditor::RemoveTree(root, ec)) << ec.message();
+    EXPECT_EQ(GetFileAttributesW(file.c_str()), INVALID_FILE_ATTRIBUTES);
+    EXPECT_FALSE(fs::exists(root));
+}
+#endif

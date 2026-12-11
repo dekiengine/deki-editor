@@ -505,3 +505,38 @@ TEST_F(EditorRecoveryTest, ASnapshotThatDiffersOrHasNoSavedSceneIsOffered)
     EXPECT_TRUE(rec.DialogRequested());
     fs::remove_all(m_ProjectPath);
 }
+
+// --- a project moved after a crash ---------------------------------------------
+
+// A snapshot records its scene's place in the project, so a project moved or
+// copied after the crash restores into itself, not into the folder it left.
+TEST_F(EditorRecoveryTest, ASidecarRecordsTheScenesPlaceInTheProject)
+{
+    Deki::Scene scene;
+    scene.CreateDekiObject("A");
+    const std::string scenePath = (fs::path(m_ProjectPath) / "assets" / "level1" / "main.scene").generic_string();
+
+    EditorRecovery rec;
+    std::string written;
+    ASSERT_TRUE(rec.WriteSnapshot(&scene, scenePath, m_ProjectPath, &written));
+
+    std::ifstream f(written + ".meta.json");
+    std::string text((std::istreambuf_iterator<char>(f)), std::istreambuf_iterator<char>());
+    EXPECT_NE(text.find(R"("scene": "assets/level1/main.scene")"), std::string::npos) << text;
+}
+
+TEST_F(EditorRecoveryTest, APlaceInTheProjectWinsOverTheOldAbsolutePath)
+{
+    WriteScene("assets~main.scene", 2);
+    {
+        std::ofstream f(fs::path(m_Dir) / "assets~main.scene.meta.json");
+        f << R"({"originalPath":"C:/where/the/project/was/assets/main.scene","scene":"assets/main.scene",)"
+          << R"("savedAt":1700000000})";
+    }
+
+    EditorRecovery rec;
+    rec.ScanProject(m_ProjectPath);
+    ASSERT_EQ(rec.Entries().size(), 1u);
+    EXPECT_EQ(rec.Entries()[0].originalPath,
+              (fs::path(m_ProjectPath) / "assets" / "main.scene").lexically_normal().generic_string());
+}

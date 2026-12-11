@@ -10,6 +10,7 @@
 #include "hot_reload/CMakeCacheRepair.h"
 #include "hot_reload/PluginPromotion.h"
 #include <deki-editor/CMakeCacheReader.h>
+#include <deki-editor/PathRelocation.h>
 #include <deki-editor/Paths.h>
 #include <deki-editor/build/ProjectPaths.h>
 #include "SharedLibNaming.h"
@@ -1175,7 +1176,7 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
 
     fs::path buildPath = ProjectPaths::Build(projectPath);
     fs::path cmakeCachePath = buildPath / "CMakeCache.txt";
-    fs::path cmakeListsPath = fs::path(projectPath) / "CMakeLists.txt";
+    fs::path cmakeListsPath = ProjectPaths::CMakeListsFile(projectPath);
 
     // CMakeLists.txt is written only when its content changes, keeping its time otherwise.
     if (!BuildFileGenerator::GenerateDesktopCMakeLists(projectPath, m_Console))
@@ -1312,31 +1313,9 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
     // old paths through CMake's automatic re-run, so compare them explicitly.
     if (!needsConfigure)
     {
-        auto samePath = [](std::string a, std::string b)
-        {
-            std::error_code ec;
-            const fs::path ca = fs::weakly_canonical(fs::path(a), ec);
-            if (!ec)
-            {
-                a = ca.generic_string();
-            }
-            const fs::path cb = fs::weakly_canonical(fs::path(b), ec);
-            if (!ec)
-            {
-                b = cb.generic_string();
-            }
-#ifdef _WIN32
-            std::transform(a.begin(), a.end(), a.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            std::transform(b.begin(), b.end(), b.begin(),
-                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-#endif
-            while (!a.empty() && a.back() == '/')
-                a.pop_back();
-            while (!b.empty() && b.back() == '/')
-                b.pop_back();
-            return a == b;
-        };
+        // Two unset values agree; an unset and a set one do not.
+        auto samePath = [](const std::string& recorded, const std::string& current)
+        { return recorded.empty() ? current.empty() : DekiEditor::SamePath(recorded, current); };
         const std::string cacheDir = buildPath.string();
         const char* changed = nullptr;
         if (!samePath(ReadCMakeCacheVar(cacheDir, "DEKI_DEPS_DIR"), EditorSettings::GetDepsDir()))
@@ -1354,8 +1333,7 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
         // SDL3 can come from a source checkout or a prebuilt archive; a
         // project configured against the other one's headers would not find
         // them.
-        else if (!samePath(ReadCMakeCacheVar(cacheDir, "DEKI_SDL3_INCLUDE_DIR"),
-                           ReadCMakeCacheVar(EditorSettings::GetBuildDir(), "DEKI_SDL3_INCLUDE_DIR")))
+        else if (!samePath(ReadCMakeCacheVar(cacheDir, "DEKI_SDL3_INCLUDE_DIR"), EditorSettings::GetSdl3IncludeDir()))
         {
             changed = "DEKI_SDL3_INCLUDE_DIR";
         }

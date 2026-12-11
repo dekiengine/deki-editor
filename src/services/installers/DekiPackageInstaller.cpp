@@ -576,9 +576,22 @@ void DekiPackageInstaller::Install(const std::string& projectPath, const Package
     // Must be IsReparsePoint, not fs::is_symlink: a Windows directory junction
     // is IO_REPARSE_TAG_MOUNT_POINT, so is_symlink() is false for it, and the
     // install would check out a tag in the package repo behind the junction.
-    if (fs::exists(packageDir) && DekiEditor::IsReparsePoint(packageDir))
+    //
+    // A link whose folder is gone (the package checkout it points at was moved)
+    // is the developer's too. Installing would clone into the link, so it is
+    // reported instead.
+    if (DekiEditor::IsReparsePoint(packageDir))
     {
-        callback(true, "Package directory is a junction/symlink, skipping install");
+        if (fs::exists(packageDir, ec))
+        {
+            callback(true, "Package directory is a junction/symlink, skipping install");
+        }
+        else
+        {
+            callback(false, "packages/" + packageDir.filename().string() +
+                                " is a link to a folder that no longer exists (was the package checkout moved?). "
+                                "Point the link at the package's new place, or delete it to install the package.");
+        }
         return;
     }
 

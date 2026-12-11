@@ -587,9 +587,12 @@ bool BuildFileGenerator::GenerateDesktopCMakeLists(const std::string& projectPat
     file << "    # Auto-discover all package sources (excluding tests/ and generated/)\n";
     file << "    file(GLOB_RECURSE _PKG_ALL_CPP CONFIGURE_DEPENDS \"${PACKAGE_DIR}/*.cpp\" \"${PACKAGE_DIR}/*.c\")\n";
     file << "    set(PACKAGE_ALL_SOURCES \"\")\n";
+    // Match tests/ and generated/ inside the package only: the project itself may
+    // sit under a folder called tests (D:/deki/tests/<project>).
     file << "    foreach(SRC ${_PKG_ALL_CPP})\n";
-    file << "        string(FIND \"${SRC}\" \"/tests/\" _IS_TESTS)\n";
-    file << "        string(FIND \"${SRC}\" \"/generated/\" _IS_GEN)\n";
+    file << "        file(RELATIVE_PATH _SRC_REL \"${PACKAGE_DIR}\" \"${SRC}\")\n";
+    file << "        string(FIND \"/${_SRC_REL}\" \"/tests/\" _IS_TESTS)\n";
+    file << "        string(FIND \"/${_SRC_REL}\" \"/generated/\" _IS_GEN)\n";
     file << "        if(_IS_TESTS EQUAL -1 AND _IS_GEN EQUAL -1)\n";
     file << "            list(APPEND PACKAGE_ALL_SOURCES \"${SRC}\")\n";
     file << "        endif()\n";
@@ -968,14 +971,15 @@ bool BuildFileGenerator::GeneratePluginExports(const std::string& projectPath, C
 
     newContent << "DEKI_PLUGIN_API int DekiPluginInit()\n";
     newContent << "{\n";
-    newContent << "    return 0;  // Success\n";
+    newContent << "    // Zero means the plugin started.\n";
+    newContent << "    return 0;\n";
     newContent << "}\n\n";
 
     newContent << "DEKI_PLUGIN_API void DekiPluginShutdown()\n";
     newContent << "{\n";
     newContent << "}\n\n";
 
-    newContent << "} // extern \"C\"\n";
+    newContent << "}\n";
 
     // Written only when the content changed, so switching back to the editor does not see a false change.
     std::string newContentStr = newContent.str();

@@ -417,15 +417,19 @@ bool GenerateExecutableCMakeLists(const std::string& projectPath, const std::str
     file << "        endif()\n";
     file << "    endif()\n";
     file << "    file(GLOB_RECURSE _MOD_SRCS CONFIGURE_DEPENDS \"${PACKAGE_DIR}/*.cpp\" \"${PACKAGE_DIR}/*.c\")\n";
+    // Matched on the path inside the package only: the project itself may sit
+    // under a folder called tests, editor or generated (D:/deki/tests/<project>),
+    // and matching the whole path then left out every package source.
     file << "    foreach(SRC ${_MOD_SRCS})\n";
-    file << "        string(FIND \"${SRC}\" \"/editor/\" _IS_EDITOR)\n";
-    file << "        string(FIND \"${SRC}\" \"/tests/\" _IS_TESTS)\n";
+    file << "        file(RELATIVE_PATH _SRC_REL \"${PACKAGE_DIR}\" \"${SRC}\")\n";
+    file << "        string(FIND \"/${_SRC_REL}\" \"/editor/\" _IS_EDITOR)\n";
+    file << "        string(FIND \"/${_SRC_REL}\" \"/tests/\" _IS_TESTS)\n";
     // Skip the package's generated/ folder. Reflection .gen.cpp depends on the
     // configuration: the copy there comes from the editor plugin build with
     // DEKI_EDITOR defined, so it refers to editor-only members (such as
     // TextComponent::fontSize) missing from a runtime build. This build
     // generates its own below.
-    file << "        string(FIND \"${SRC}\" \"/generated/\" _IS_GEN)\n";
+    file << "        string(FIND \"/${_SRC_REL}\" \"/generated/\" _IS_GEN)\n";
     file << "        set(_IS_STRIPPED FALSE)\n";
     file << "        foreach(_RX IN LISTS _DEKI_STRIP_SRC_REGEXES)\n";
     file << "            if(\"${SRC}\" MATCHES \"${_RX}\")\n";
