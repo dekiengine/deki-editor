@@ -12,6 +12,7 @@
 #include "services/ExportTarget.h"
 #include <deki-editor/FeatureResolver.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <deque>
@@ -21,6 +22,9 @@
 #include <memory>
 #include <mutex>
 #include <thread>
+#include <vector>
+
+#include "BuildProblems.h"
 
 namespace fs = std::filesystem;
 
@@ -199,12 +203,20 @@ constexpr size_t kOutputLines = 500;
 std::mutex g_OutputMutex;
 std::deque<std::string> g_Output;
 size_t g_OutputTotal = 0;
+// The compiler's and linker's errors among them, kept apart: the first is
+// often thousands of lines before the build gives up, long gone from the
+// last lines kept, and the lines after it are warnings that explain nothing.
+constexpr size_t kProblemLines = 20;
+std::vector<std::string> g_Problems;
+size_t g_ProblemsTotal = 0;
 
 void ResetOutput()
 {
     std::lock_guard<std::mutex> lock(g_OutputMutex);
     g_Output.clear();
     g_OutputTotal = 0;
+    g_Problems.clear();
+    g_ProblemsTotal = 0;
 }
 
 // onLine, with each line also kept in g_Output. Error lines are kept with an
@@ -221,6 +233,14 @@ FirmwareLogCallback Recording(FirmwareLogCallback onLine)
                 g_Output.pop_front();
             }
             ++g_OutputTotal;
+            if (IsBuildProblem(line) && std::find(g_Problems.begin(), g_Problems.end(), line) == g_Problems.end())
+            {
+                ++g_ProblemsTotal;
+                if (g_Problems.size() < kProblemLines)
+                {
+                    g_Problems.push_back(line);
+                }
+            }
         }
         if (onLine)
         {
@@ -862,6 +882,16 @@ FirmwareOpResult FirmwareBuildService::StartSetupToolchainComponent(const std::s
 nlohmann::json FirmwareBuildService::QueryStatus(size_t outputLines)
 {
     nlohmann::json out = QueryState();
+    {
+        // Why it failed, whatever of the output is asked for.
+        std::lock_guard<std::mutex> lock(g_OutputMutex);
+        if (!g_Problems.empty())
+        {
+            out["errors"] = g_Problems;
+            out["errorCount"] = g_ProblemsTotal;
+            out["firstError"] = ShortBuildProblem(g_Problems.front());
+        }
+    }
     if (outputLines > 0)
     {
         std::lock_guard<std::mutex> lock(g_OutputMutex);

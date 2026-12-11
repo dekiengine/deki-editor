@@ -2,6 +2,7 @@
 
 #include <deki-editor/SerialPorts.h>
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -29,6 +30,12 @@ namespace
 constexpr const char* kBegin = "DEKI:SCREENSHOT:BEGIN";
 constexpr const char* kEnd = "DEKI:SCREENSHOT:END";
 constexpr const char* kError = "DEKI:SCREENSHOT:ERROR";
+constexpr const char* kBaud = "DEKI:SCREENSHOT:BAUD ";
+
+// The rate a frame is asked for at: 115200 takes minutes for a big screen.
+// A CH340 bridge loses characters at 2 Mbaud and none here. A board on the
+// chip's own USB port, or with older firmware, ignores it.
+constexpr unsigned kFastBaud = 921600;
 
 uint32_t Crc32(const uint8_t* data, size_t size)
 {
@@ -169,6 +176,10 @@ bool ParseDeviceScreenshot(const std::string& received, DeviceFrame& frame, std:
         data.reserve(bytes);
         bool ended = false;
         uint32_t expectedCrc = 0;
+        // A board marks each line of the frame with a '~', and what comes
+        // between without one is a log line. Older firmware marks none: all
+        // its lines are the frame's.
+        bool marked = false;
         while (std::getline(lines, line))
         {
             if (!line.empty() && line.back() == '\r')
@@ -180,6 +191,15 @@ bool ParseDeviceScreenshot(const std::string& received, DeviceFrame& frame, std:
                 expectedCrc = static_cast<uint32_t>(std::strtoul(line.c_str() + std::strlen(kEnd), nullptr, 16));
                 ended = true;
                 break;
+            }
+            if (!line.empty() && line.front() == '~')
+            {
+                marked = true;
+                line.erase(line.begin());
+            }
+            else if (marked || line.empty())
+            {
+                continue;
             }
             if (!DecodeBase64Line(line, data))
             {
@@ -238,19 +258,79 @@ bool ParseDeviceScreenshot(const std::string& received, DeviceFrame& frame, std:
 
 bool CaptureDeviceScreenshot(const std::string& port, int timeoutMs, DeviceFrame& frame, std::string& error)
 {
-    std::string received;
-    auto finished = [](const std::string& text)
+    // The end, or an error, once its line is whole. What came is searched
+    // from where the last look stopped: a frame is megabytes.
+    size_t looked = 0;
+    bool finished = false;
+    auto done = [&](const std::string& text)
     {
-        const size_t begin = text.rfind(kBegin);
-        return (begin != std::string::npos && text.find(kEnd, begin) != std::string::npos &&
-                text.find('\n', text.find(kEnd, begin)) != std::string::npos) ||
-               text.find(kError) != std::string::npos;
+        if (finished)
+        {
+            return true;
+        }
+        const size_t from = looked > 32 ? looked - 32 : 0;
+        looked = text.size();
+        for (const char* mark : { kEnd, kError })
+        {
+            const size_t at = text.find(mark, from);
+            if (at == std::string::npos)
+            {
+                continue;
+            }
+            if (text.find('\n', at) != std::string::npos)
+            {
+                finished = true;
+                return true;
+            }
+            // look at it again once its line is whole
+            looked = std::min(looked, at + 32);
+        }
+        return false;
     };
-    if (!SerialExchange(port, "\nDEKI:SCREENSHOT\n", finished, timeoutMs, received, error))
+    // The board says when it moves to the fast rate; this end follows.
+    bool moved = false;
+    size_t rateLooked = 0;
+    auto rateFor = [&](const std::string& text) -> unsigned
+    {
+        if (moved)
+        {
+            return 0;
+        }
+        const size_t from = rateLooked > 32 ? rateLooked - 32 : 0;
+        rateLooked = text.size();
+        const size_t at = text.find(kBaud, from);
+        if (at == std::string::npos)
+        {
+            return 0;
+        }
+        const size_t eol = text.find('\n', at);
+        if (eol == std::string::npos)
+        {
+            // look again once the line is whole
+            rateLooked = at;
+            return 0;
+        }
+        moved = true;
+        return static_cast<unsigned>(std::strtoul(text.c_str() + at + std::strlen(kBaud), nullptr, 10));
+    };
+    std::string received;
+    const std::string request = "\nDEKI:SCREENSHOT " + std::to_string(kFastBaud) + "\n";
+    if (!SerialExchange(port, request, done, timeoutMs, received, error, rateFor))
     {
         return false;
     }
-    if (!finished(received) && received.find(kBegin) == std::string::npos && received.find(kError) == std::string::npos)
+    if (!finished && received.find(kBegin) == std::string::npos)
+    {
+        // Firmware from before a rate could be asked for does not know the
+        // line with one: the bare line, at the rate the console has.
+        looked = 0;
+        received.clear();
+        if (!SerialExchange(port, "\nDEKI:SCREENSHOT\n", done, timeoutMs, received, error))
+        {
+            return false;
+        }
+    }
+    if (!finished && received.find(kBegin) == std::string::npos)
     {
         error = "no answer from the board on " + port + " within " + std::to_string(timeoutMs / 1000) +
                 " s. Its firmware may be older than the screen capture (flash it again), or it is not running";

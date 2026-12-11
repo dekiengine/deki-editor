@@ -25,6 +25,7 @@
 #include "McpCompletion.h"
 #include <deki-editor/SerialPorts.h>
 #include <deki-editor/DeviceProfile.h>
+#include <deki-editor/DeviceCodeProfile.h>
 #include "stb_image_write.h"
 #include <deki-editor/build/PlatformConfig.h>
 #include <deki-editor/build/BuilderRegistry.h>
@@ -1375,8 +1376,10 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
         { "build_status",
           "Progress of the most recently started build, flash, or toolchain install or setup. state is "
           "idle|building|deploying|installing|completed|failed; active is true while the worker thread is "
-          "running. output is the operation's last lines (error lines start \"error: \"): a failed build's "
-          "reason, such as the compiler error, is there.",
+          "running. When the compiler or linker reported errors, errors lists them (the first 20, wherever in "
+          "the output they were), errorCount says how many there were and firstError is the first in short "
+          "(\"Hero.cpp:12: 'x' was not declared\"): read those before the output. output is the operation's "
+          "last lines (error lines start \"error: \").",
           { { "type", "object" },
             { "properties",
               { { "output_lines",
@@ -1518,7 +1521,7 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
         { "device_screenshot",
           "Save the frame a connected board is showing to a PNG, fetched over its serial port. The firmware must "
           "answer the screen capture request (the ESP32 HAL does, from the build that added it). Returns once the "
-          "file is written, about a second for 320x240. Close the Serial Monitor first if it has the port open.",
+          "file is written, about a second for 320x240 and twenty for 1024x600. Close the Serial Monitor first if it has the port open.",
           { { "type", "object" },
             { "required", nlohmann::json::array({ "path" }) },
             { "properties",
@@ -1528,7 +1531,7 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
                     { "description", "Serial port (COM3, /dev/ttyACM0); default: the only one there is" } } },
                 { "timeout_ms",
                   { { "type", "integer" },
-                    { "description", "How long to wait for the frame (default 15000)" } } } } } },
+                    { "description", "How long to wait for the frame (default 40000)" } } } } } },
           [](const nlohmann::json& args) -> nlohmann::json
           {
               const std::string path = args.value("path", std::string());
@@ -1537,7 +1540,7 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
                   throw std::runtime_error("device_screenshot needs a path");
               }
               const std::string port = BoardPort(args);
-              const int timeoutMs = std::clamp(args.value("timeout_ms", 15000), 1000, 55000);
+              const int timeoutMs = std::clamp(args.value("timeout_ms", 40000), 1000, 55000);
 
               // The serial exchange blocks for about a second, so it runs on
               // its own thread and the call is answered once it is done.
@@ -1601,7 +1604,10 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
     registry.Register(
         { "device_stats",
           "Frame statistics from a connected board, averaged over the last second: fps, frameMs, and the engine's "
-          "split of a frame (updateMs, renderMs, presentMs, whole milliseconds averaged), free internal and "
+          "split of a frame (updateMs, renderMs, presentMs, whole milliseconds averaged), the slowest frame of "
+          "that second (worstFrameMs: how long until the next frame; worstWorkMs: the most any frame spent "
+          "updating, drawing and presenting: over the display's refresh period, that frame was shown late), free "
+          "internal and "
           "external memory, and how frames reach the screen: frameMode \"whole\" or \"strips\" with bandRows, "
           "the strip height (the Rendering setting frameMode; Auto picks whole frames when the framebuffer fits "
           "in internal RAM, strips when not). The firmware must answer the request (the ESP32 HAL does, from the build "
@@ -1678,19 +1684,30 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
           "of finding what changed), contentUs, blitUs, pixels, draws, and why its area was drawn again (new, "
           "changed, still: the same on screen while the world scrolled under it, overPin: drawn where something "
           "kept on screen sits). The board sends its 64 most expensive objects; objectsTotal says how many there "
-          "were. The firmware must answer DEKI:PROFILE (the ESP32 HAL does). Close the Serial Monitor first if it "
-          "has the port open.",
+          "were. frameTimes says how long the frames took, all of them: seen, averageMs, worstMs. slowFrames "
+          "lists the slowest few (ms, atSeconds into the measure, and parts: the objects that cost most in "
+          "that frame). counters are the game's own (RenderProfiler::Count(\"name\")), perFrame and total. To "
+          "see what only the slow frames cost (a fade, a scroll, in a game otherwise smooth), give "
+          "slower_than_ms: everything but frameTimes is then of the frames that took at least that long, and "
+          "frames says how many those were; take it from a first measure's averageMs and worstMs. The firmware "
+          "must answer DEKI:PROFILE (the ESP32 HAL does). Close the Serial Monitor first if it has the port "
+          "open.",
           { { "type", "object" },
             { "properties",
               { { "port",
                   { { "type", "string" },
                     { "description", "Serial port (COM3, /dev/ttyACM0); default: the only one there is" } } },
                 { "seconds",
-                  { { "type", "integer" }, { "description", "How long to measure (1 to 30, default 3)" } } } } } },
+                  { { "type", "integer" }, { "description", "How long to measure (1 to 30, default 3)" } } },
+                { "slower_than_ms",
+                  { { "type", "number" },
+                    { "description", "Measure only frames that took at least this many milliseconds (default 0: "
+                                     "every frame)" } } } } } },
           [](const nlohmann::json& args) -> nlohmann::json
           {
               const std::string port = BoardPort(args);
               const int seconds = std::clamp(args.value("seconds", 3), 1, 30);
+              const double slowerThanMs = std::clamp(args.value("slower_than_ms", 0.0), 0.0, 4000.0);
               struct Job
               {
                   std::mutex mutex;
@@ -1701,11 +1718,11 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
               };
               auto job = std::make_shared<Job>();
               std::thread(
-                  [job, port, seconds]()
+                  [job, port, seconds, slowerThanMs]()
                   {
                       DeviceProfile profile;
                       std::string error;
-                      const bool ok = QueryDeviceProfile(port, seconds, profile, error);
+                      const bool ok = QueryDeviceProfile(port, seconds, profile, error, slowerThanMs);
                       std::lock_guard<std::mutex> lock(job->mutex);
                       job->ok = ok;
                       job->error = error;
@@ -1744,14 +1761,150 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
                           return out;
                       };
                       const DeviceProfile& p = job->profile;
+                      nlohmann::json slow = nlohmann::json::array();
+                      for (const DeviceSlowFrame& f : p.slowFrames)
+                      {
+                          slow.push_back({ { "ms", f.ms }, { "atSeconds", f.atSeconds }, { "parts", rows(f.parts, "path") } });
+                      }
                       return nlohmann::json{ { "port", port },
                                              { "frames", p.frames },
+                                             { "frameTimes",
+                                               { { "seen", p.framesSeen },
+                                                 { "averageMs", p.averageMs },
+                                                 { "worstMs", p.worstMs },
+                                                 { "slowerThanMs", p.slowerThanMs } } },
+                                             { "slowFrames", std::move(slow) },
+                                             { "counters", rows(p.counters, "name") },
                                              { "kinds", rows(p.kinds, "name") },
                                              { "paths", rows(p.paths, "name") },
                                              { "objects", rows(p.objects, "path") },
                                              { "objectsTotal", p.objectsTotal } };
                   });
               return { { "status", "measuring" }, { "port", port }, { "seconds", seconds } };
+          } });
+
+    registry.Register(
+        { "device_code_profile",
+          "Which functions a connected board's processor spends its frames in: the board is sampled 2500 times a "
+          "second for twelve seconds, and each sample is named from the firmware the editor built. Returns the "
+          "functions, most time first, with msPerFrame and percent; a C library function (memcpy) is listed once "
+          "per function that called it. With slower_than_ms only the frames that took at least that long count, "
+          "which is how to see what a hitch is made of: take the figure from device_stats' worstFrameMs or "
+          "device_profile's frameTimes. Unlike device_profile, which times each object and kind of drawing, this "
+          "sees all the code, the renderer's own bookkeeping and the game's scripts included, and adds almost "
+          "nothing to the frames it measures. Takes about a quarter of a minute. The game must have been built "
+          "here for the board (the firmware on the board is the one in the project's build folder), and the "
+          "firmware must answer DEKI:SAMPLE (the ESP32 HAL does). Close the Serial Monitor first if it has the "
+          "port open.",
+          { { "type", "object" },
+            { "properties",
+              { { "port",
+                  { { "type", "string" },
+                    { "description", "Serial port (COM3, /dev/ttyACM0); default: the only one there is" } } },
+                { "slower_than_ms",
+                  { { "type", "number" },
+                    { "description", "Count only frames that took at least this many milliseconds (default 0: "
+                                     "every frame)" } } },
+                { "platform_id",
+                  { { "type", "string" },
+                    { "description", "The platform the board's firmware was built for; default: the project's "
+                                     "active platform" } } },
+                { "most",
+                  { { "type", "integer" }, { "description", "How many functions to return (default 40)" } } } } } },
+          [editor](const nlohmann::json& args) -> nlohmann::json
+          {
+              const std::string port = BoardPort(args);
+              const double slowerThanMs = std::clamp(args.value("slower_than_ms", 0.0), 0.0, 4000.0);
+              const int most = std::clamp(args.value("most", 40), 1, 500);
+              if (!editor || !editor->GetProject())
+              {
+                  throw std::runtime_error("no project is open");
+              }
+              std::string platform = ArgPlatform(args);
+              if (platform.empty())
+              {
+                  platform = editor->GetProject()->GetActivePlatformId();
+              }
+              std::filesystem::path buildDirectory = GetBuildDirectory(editor->GetProject()->GetPath());
+              if (!platform.empty() && std::filesystem::is_directory(buildDirectory / platform))
+              {
+                  buildDirectory /= platform;
+              }
+              struct Job
+              {
+                  std::mutex mutex;
+                  bool done = false;
+                  bool ok = false;
+                  std::string error;
+                  DeviceCodeSamples samples;
+                  std::vector<DeviceCodeRow> rows;
+              };
+              auto job = std::make_shared<Job>();
+              std::thread(
+                  [job, port, slowerThanMs, directory = buildDirectory.string()]()
+                  {
+                      DeviceCodeSamples samples;
+                      DeviceCodeNames names;
+                      std::vector<DeviceCodeRow> rows;
+                      std::string error, addr2line, firmware;
+                      const bool ok = FindCodeNamer(directory, addr2line, firmware, error) &&
+                                      QueryDeviceCodeSamples(port, slowerThanMs, samples, error) &&
+                                      NameDeviceCode(addr2line, firmware, samples, names, error);
+                      if (ok)
+                      {
+                          rows = SummariseDeviceCode(samples, names);
+                      }
+                      std::lock_guard<std::mutex> lock(job->mutex);
+                      job->ok = ok;
+                      job->error = error;
+                      job->samples = std::move(samples);
+                      job->rows = std::move(rows);
+                      job->done = true;
+                  })
+                  .detach();
+              McpCompletion::Defer(
+                  [job, port, most, slowerThanMs]() -> std::optional<nlohmann::json>
+                  {
+                      std::lock_guard<std::mutex> lock(job->mutex);
+                      if (!job->done)
+                      {
+                          return std::nullopt;
+                      }
+                      if (!job->ok)
+                      {
+                          throw std::runtime_error(job->error);
+                      }
+                      const DeviceCodeSamples& s = job->samples;
+                      nlohmann::json functions = nlohmann::json::array();
+                      double listed = 0.0, all = 0.0;
+                      for (size_t i = 0; i < job->rows.size(); ++i)
+                      {
+                          const DeviceCodeRow& r = job->rows[i];
+                          all += r.msPerFrame;
+                          if (static_cast<int>(i) >= most)
+                          {
+                              continue;
+                          }
+                          listed += r.msPerFrame;
+                          nlohmann::json row{ { "function", r.function },
+                                              { "msPerFrame", std::round(r.msPerFrame * 100.0) / 100.0 },
+                                              { "percent", std::round(r.percent * 10.0) / 10.0 } };
+                          if (!r.calledFrom.empty())
+                          {
+                              row["calledFrom"] = r.calledFrom;
+                          }
+                          functions.push_back(std::move(row));
+                      }
+                      return nlohmann::json{ { "port", port },
+                                             { "slowerThanMs", slowerThanMs },
+                                             { "framesCounted", s.slowFrames },
+                                             { "framesSeen", s.frames },
+                                             { "samples", s.kept },
+                                             { "msPerFrame", std::round(all * 100.0) / 100.0 },
+                                             { "msPerFrameNotListed", std::round((all - listed) * 100.0) / 100.0 },
+                                             { "functions", std::move(functions) } };
+                  });
+              return { { "status", "sampling" }, { "port", port } };
           } });
 
     registry.Register(

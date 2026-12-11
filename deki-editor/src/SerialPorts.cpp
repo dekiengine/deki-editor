@@ -9,8 +9,12 @@
 #else
 #include <dirent.h>
 #include <fcntl.h>
+#include <sys/ioctl.h>
 #include <termios.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <IOKit/serial/ioss.h>
+#endif
 #endif
 
 namespace DekiEditor
@@ -85,9 +89,68 @@ std::vector<std::string> EnumerateSerialPorts()
     return ports;
 }
 
+#ifndef _WIN32
+namespace
+{
+#ifndef __APPLE__
+// A rate termios names, or 0 for one it does not.
+speed_t SpeedFor(unsigned baud)
+{
+    switch (baud)
+    {
+        case 115200: return B115200;
+        case 230400: return B230400;
+#ifdef B460800
+        case 460800: return B460800;
+#endif
+#ifdef B921600
+        case 921600: return B921600;
+#endif
+#ifdef B1000000
+        case 1000000: return B1000000;
+#endif
+#ifdef B1500000
+        case 1500000: return B1500000;
+#endif
+#ifdef B2000000
+        case 2000000: return B2000000;
+#endif
+        default: return 0;
+    }
+}
+#endif
+
+bool SetRate(int fd, unsigned baud)
+{
+#ifdef __APPLE__
+    // macOS takes any rate through its own call.
+    speed_t speed = static_cast<speed_t>(baud);
+    return ioctl(fd, IOSSIOSPEED, &speed) == 0;
+#else
+    const speed_t speed = SpeedFor(baud);
+    termios tty = {};
+    if (speed == 0 || tcgetattr(fd, &tty) != 0)
+    {
+        return false;
+    }
+    cfsetispeed(&tty, speed);
+    cfsetospeed(&tty, speed);
+    return tcsetattr(fd, TCSANOW, &tty) == 0;
+#endif
+}
+}
+#endif
+
 bool SerialExchange(const std::string& port, const std::string& request,
                     const std::function<bool(const std::string&)>& isDone, int timeoutMs, std::string& received,
                     std::string& error)
+{
+    return SerialExchange(port, request, isDone, timeoutMs, received, error, {});
+}
+
+bool SerialExchange(const std::string& port, const std::string& request,
+                    const std::function<bool(const std::string&)>& isDone, int timeoutMs, std::string& received,
+                    std::string& error, const std::function<unsigned(const std::string&)>& rateFor)
 {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     auto finished = [&]() { return isDone(received); };
@@ -103,6 +166,8 @@ bool SerialExchange(const std::string& port, const std::string& request,
                                              : " (error " + std::to_string(code) + ")");
         return false;
     }
+    // Room for what a fast rate brings between reads.
+    SetupComm(handle, 1u << 20, 1u << 12);
     DCB dcb = {};
     dcb.DCBlength = sizeof(dcb);
     GetCommState(handle, &dcb);
@@ -135,6 +200,16 @@ bool SerialExchange(const std::string& port, const std::string& request,
         if (ReadFile(handle, buffer, sizeof(buffer), &read, nullptr) && read > 0)
         {
             received.append(buffer, read);
+            if (const unsigned rate = rateFor ? rateFor(received) : 0u)
+            {
+                dcb.BaudRate = rate;
+                if (!SetCommState(handle, &dcb))
+                {
+                    CloseHandle(handle);
+                    error = "could not move " + port + " to " + std::to_string(rate) + " baud";
+                    return false;
+                }
+            }
         }
     }
     CloseHandle(handle);
@@ -169,6 +244,15 @@ bool SerialExchange(const std::string& port, const std::string& request,
         if (n > 0)
         {
             received.append(buffer, static_cast<size_t>(n));
+            if (const unsigned rate = rateFor ? rateFor(received) : 0u)
+            {
+                if (!SetRate(fd, rate))
+                {
+                    close(fd);
+                    error = "could not move " + port + " to " + std::to_string(rate) + " baud";
+                    return false;
+                }
+            }
         }
         else
         {

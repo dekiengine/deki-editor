@@ -25,4 +25,13 @@ DEKI_EDITOR_API bool SerialExchange(const std::string& port, const std::string& 
                                     const std::function<bool(const std::string&)>& isDone, int timeoutMs,
                                     std::string& received, std::string& error);
 
+/// SerialExchange for an answer that changes the port's speed partway, as a
+/// board does to send megabytes over a UART: after each read `rateFor` is
+/// given what came so far, and a rate above 0 moves this end to it there and
+/// then, with nothing read lost. 0 leaves it. The port starts at 115200.
+DEKI_EDITOR_API bool SerialExchange(const std::string& port, const std::string& request,
+                                    const std::function<bool(const std::string&)>& isDone, int timeoutMs,
+                                    std::string& received, std::string& error,
+                                    const std::function<unsigned(const std::string&)>& rateFor);
+
 }  // namespace DekiEditor

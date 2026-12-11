@@ -58,6 +58,27 @@ std::string Answer(const std::vector<uint8_t>& data, uint32_t crc, const std::st
 
 }  // namespace
 
+// A frame whose lines are marked, as firmware sends them now, with log lines
+// of other tasks in between.
+TEST(DeviceScreenshot, SkipsLogLinesBetweenMarkedLines)
+{
+    const std::vector<uint8_t> first = { 0x00, 0xF8, 0x1F };
+    const std::vector<uint8_t> second = { 0x00 };
+    char end[64];
+    std::snprintf(end, sizeof(end), "DEKI:SCREENSHOT:END %08x\r\n", Crc32(kRedBlue));
+    const std::string answer = "DEKI:SCREENSHOT:BAUD 921600\r\n\r\nDEKI:SCREENSHOT:BEGIN 2 1 RGB565 4\r\n~" +
+                               Base64(first) + "\r\nE (5000) task_wdt: Task watchdog got triggered.\r\n\r\n~" +
+                               Base64(second) + "\r\n" + end;
+    DeviceFrame frame;
+    std::string error;
+    ASSERT_TRUE(ParseDeviceScreenshot(answer, frame, error)) << error;
+    ASSERT_EQ(frame.rgba.size(), 8u);
+    // red
+    EXPECT_EQ(frame.rgba[0], 255);
+    // blue
+    EXPECT_EQ(frame.rgba[6], 255);
+}
+
 TEST(DeviceScreenshot, ReadsAnRgb565FrameAmongLogLines)
 {
     DeviceFrame frame;
@@ -346,6 +367,51 @@ TEST(DeviceProfile, ReadsKindsPathsAndObjectsBetweenLogLines)
     EXPECT_DOUBLE_EQ(p.objects[0].values["overPin"], 0.0);
     EXPECT_EQ(p.objects[1].type, "Tilemap");
     EXPECT_EQ(p.objectsTotal, 118);
+}
+
+TEST(DeviceProfile, ReadsFrameTimesCountersAndTheSlowestFrames)
+{
+    const std::string received =
+        "DEKI:PROFILE frames=12 seen=157 averageMs=19.40 worstMs=37.25 slowerThanMs=22.00\n"
+        "DEKI:PROFILE:PATH RunRowsFaded blits=20.3 pixels=17823 us=1683 nsPerPixel=94.4\n"
+        "DEKI:PROFILE:OBJECTS shown=0 of=0\n"
+        "DEKI:PROFILE:COUNT \"Blend tables made\" perFrame=1.50 total=18\n"
+        "DEKI:PROFILE:SLOW ms=37.25 at=1.84\n"
+        "DEKI:PROFILE:SLOWPART \"Root/Group plan/Lit kitchen\" type=SpriteComponent ms=3.10\n"
+        "DEKI:PROFILE:SLOWPART \"Root/Background\" type=SpriteComponent ms=2.05\n"
+        "DEKI:PROFILE:SLOW ms=24.00 at=0.52\n"
+        "DEKI:PROFILE:END\n";
+    DeviceProfile p;
+    std::string error;
+    ASSERT_TRUE(ParseDeviceProfile(received, p, error)) << error;
+    EXPECT_EQ(p.frames, 12);
+    EXPECT_EQ(p.framesSeen, 157);
+    EXPECT_DOUBLE_EQ(p.averageMs, 19.40);
+    EXPECT_DOUBLE_EQ(p.worstMs, 37.25);
+    EXPECT_DOUBLE_EQ(p.slowerThanMs, 22.0);
+    ASSERT_EQ(p.counters.size(), 1u);
+    EXPECT_EQ(p.counters[0].name, "Blend tables made");
+    EXPECT_DOUBLE_EQ(p.counters[0].values["perFrame"], 1.5);
+    EXPECT_DOUBLE_EQ(p.counters[0].values["total"], 18);
+    ASSERT_EQ(p.slowFrames.size(), 2u);
+    EXPECT_DOUBLE_EQ(p.slowFrames[0].ms, 37.25);
+    EXPECT_DOUBLE_EQ(p.slowFrames[0].atSeconds, 1.84);
+    ASSERT_EQ(p.slowFrames[0].parts.size(), 2u);
+    EXPECT_EQ(p.slowFrames[0].parts[0].name, "Root/Group plan/Lit kitchen");
+    EXPECT_EQ(p.slowFrames[0].parts[0].type, "SpriteComponent");
+    EXPECT_DOUBLE_EQ(p.slowFrames[0].parts[0].values["ms"], 3.10);
+    EXPECT_TRUE(p.slowFrames[1].parts.empty());
+}
+
+// A board whose firmware is older says only how many frames it measured.
+TEST(DeviceProfile, AnOlderReportHasNoFrameTimes)
+{
+    DeviceProfile p;
+    std::string error;
+    ASSERT_TRUE(ParseDeviceProfile("DEKI:PROFILE frames=210\nDEKI:PROFILE:END\n", p, error)) << error;
+    EXPECT_EQ(p.framesSeen, 210);
+    EXPECT_EQ(p.averageMs, 0);
+    EXPECT_TRUE(p.slowFrames.empty());
 }
 
 TEST(DeviceProfile, AReportCutShortOrMissingSaysSo)

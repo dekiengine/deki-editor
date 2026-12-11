@@ -68,6 +68,22 @@ DeviceProfileRow ReadNamedRow(const std::string& rest)
     ReadValues(rest.substr(valuesAt), row);
     return row;
 }
+
+// A line whose name is quoted (an object's path, a counter's name: either
+// may hold spaces), then its "name=value" pairs.
+DeviceProfileRow ReadQuotedRow(const std::string& s)
+{
+    DeviceProfileRow row;
+    size_t after = 0;
+    if (!s.empty() && s[0] == '"')
+    {
+        const size_t close = s.find('"', 1);
+        row.name = s.substr(1, close == std::string::npos ? std::string::npos : close - 1);
+        after = close == std::string::npos ? s.size() : close + 1;
+    }
+    ReadValues(s.substr(after), row);
+    return row;
+}
 }  // namespace
 
 bool ParseDeviceProfile(const std::string& received, DeviceProfile& profile, std::string& error)
@@ -107,18 +123,27 @@ bool ParseDeviceProfile(const std::string& received, DeviceProfile& profile, std
         }
         else if (const char* r3 = rest("DEKI:PROFILE:OBJECT "))
         {
-            // The path is quoted: it may hold spaces.
-            const std::string s = r3;
-            DeviceProfileRow row;
-            size_t after = 0;
-            if (!s.empty() && s[0] == '"')
+            profile.objects.push_back(ReadQuotedRow(r3));
+        }
+        else if (const char* r6 = rest("DEKI:PROFILE:COUNT "))
+        {
+            profile.counters.push_back(ReadQuotedRow(r6));
+        }
+        else if (const char* r7 = rest("DEKI:PROFILE:SLOWPART "))
+        {
+            if (!profile.slowFrames.empty())
             {
-                const size_t close = s.find('"', 1);
-                row.name = s.substr(1, close == std::string::npos ? std::string::npos : close - 1);
-                after = close == std::string::npos ? s.size() : close + 1;
+                profile.slowFrames.back().parts.push_back(ReadQuotedRow(r7));
             }
-            ReadValues(s.substr(after), row);
-            profile.objects.push_back(std::move(row));
+        }
+        else if (const char* r8 = rest("DEKI:PROFILE:SLOW "))
+        {
+            DeviceProfileRow values;
+            ReadValues(r8, values);
+            DeviceSlowFrame frame;
+            frame.ms = values.values["ms"];
+            frame.atSeconds = values.values["at"];
+            profile.slowFrames.push_back(std::move(frame));
         }
         else if (const char* r4 = rest("DEKI:PROFILE:OBJECTS "))
         {
@@ -131,6 +156,11 @@ bool ParseDeviceProfile(const std::string& received, DeviceProfile& profile, std
             DeviceProfileRow head;
             ReadValues(r5, head);
             profile.frames = head.values["frames"];
+            // A board whose firmware is older says only the frames.
+            profile.framesSeen = head.values.count("seen") ? head.values["seen"] : profile.frames;
+            profile.averageMs = head.values["averageMs"];
+            profile.worstMs = head.values["worstMs"];
+            profile.slowerThanMs = head.values["slowerThanMs"];
         }
         else if (line.compare(0, 16, "DEKI:PROFILE:END") == 0)
         {
@@ -144,23 +174,33 @@ bool ParseDeviceProfile(const std::string& received, DeviceProfile& profile, std
     return true;
 }
 
-bool QueryDeviceProfile(const std::string& port, int seconds, DeviceProfile& profile, std::string& error)
+bool QueryDeviceProfile(const std::string& port, int seconds, DeviceProfile& profile, std::string& error,
+                        double slowerThanMs)
 {
     // The first request starts measuring (or ends a measure already running,
-    // and starts again); the second, after `seconds`, reports.
+    // and starts again); the second, after `seconds`, reports. Both say which
+    // frames to measure: the request alone is for all of them.
+    const std::string request =
+        slowerThanMs > 0.0 ? "\nDEKI:PROFILE " + std::to_string(static_cast<long long>(slowerThanMs * 1000.0)) + "\n"
+                           : std::string("\nDEKI:PROFILE\n");
     std::string received;
     auto started = [](const std::string& text)
     {
         return text.find("DEKI:PROFILE:ON") != std::string::npos ||
                text.find("DEKI:PROFILE:END") != std::string::npos;
     };
-    if (!SerialExchange(port, "\nDEKI:PROFILE\n", started, 5000, received, error))
+    if (!SerialExchange(port, request, started, 5000, received, error))
     {
         return false;
     }
     if (!started(received))
     {
-        error = "the board on " + port + " did not answer DEKI:PROFILE (its firmware may be older than the profiler)";
+        error = slowerThanMs > 0.0
+                    ? "the board on " + port +
+                          " did not answer: its firmware may be older than measuring only slow frames. Build and "
+                          "flash the game again, or measure every frame"
+                    : "the board on " + port +
+                          " did not answer DEKI:PROFILE (its firmware may be older than the profiler)";
         return false;
     }
     std::this_thread::sleep_for(std::chrono::seconds(seconds < 1 ? 1 : seconds));
@@ -170,7 +210,7 @@ bool QueryDeviceProfile(const std::string& port, int seconds, DeviceProfile& pro
         const size_t at = text.rfind("DEKI:PROFILE:END");
         return at != std::string::npos && text.find('\n', at) != std::string::npos;
     };
-    if (!SerialExchange(port, "\nDEKI:PROFILE\n", finished, 10000, received, error))
+    if (!SerialExchange(port, request, finished, 10000, received, error))
     {
         return false;
     }

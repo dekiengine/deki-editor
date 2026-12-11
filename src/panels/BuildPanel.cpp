@@ -16,11 +16,14 @@
 #include <deki-editor/build/BuilderRegistry.h>
 #include <deki-editor/build/TargetBuilder.h>
 #include "services/AssetExporter.h"
+#include "services/BuildProblems.h"
 #include "services/FirmwareBuildService.h"
 #include <deki-editor/FeatureResolver.h>
 #include <deki/ScreenScale.h>
 #include "imgui.h"
 #include <algorithm>
+#include <memory>
+#include <mutex>
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -575,10 +578,27 @@ void BuildPanel::StartBuild()
 
     ActivityPanel::Log("Build", "Building...");
     ActivityPanel::SetCancelCallback("Build", [builder]() { builder->Cancel(); });
+    // The compiler's first error, to say when the build fails: "exit code 2"
+    // tells nobody what to fix, and the error is far up the log by then.
+    struct Problems
+    {
+        std::mutex mutex;
+        std::string first;
+        int count = 0;
+    };
+    auto problems = std::make_shared<Problems>();
     builder->Build(
         m_App->GetProject()->GetPath(),
-        [](const std::string& line, bool isError)
+        [problems](const std::string& line, bool isError)
         {
+            if (IsBuildProblem(line))
+            {
+                std::lock_guard<std::mutex> lock(problems->mutex);
+                if (problems->count++ == 0)
+                {
+                    problems->first = ShortBuildProblem(line);
+                }
+            }
             if (isError)
             {
                 ActivityPanel::LogError("Build", line);
@@ -588,7 +608,7 @@ void BuildPanel::StartBuild()
                 ActivityPanel::Log("Build", line);
             }
         },
-        [this](const BuildProgress& progress)
+        [this, problems](const BuildProgress& progress)
         {
             m_IsBuilding = (progress.state == BuildState::Building);
             m_BuildProgress = progress.progress;
@@ -605,7 +625,19 @@ void BuildPanel::StartBuild()
             else if (progress.state == BuildState::Failed)
             {
                 m_DeployAfterBuild = false;
-                ActivityPanel::FailProcess("Build", progress.error);
+                std::string why = progress.error;
+                {
+                    std::lock_guard<std::mutex> lock(problems->mutex);
+                    if (problems->count > 0)
+                    {
+                        why = problems->first;
+                        if (problems->count > 1)
+                        {
+                            why += " (and " + std::to_string(problems->count - 1) + " more in the log)";
+                        }
+                    }
+                }
+                ActivityPanel::FailProcess("Build", why);
             }
         });
 }

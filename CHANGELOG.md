@@ -18,6 +18,21 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   and build a new project with nothing installed: only Windows on `PATH`, no
   git, CMake or Python, and an empty user profile
   (`tools/ci/first-install-check.ps1`).
+- **`device_code_profile`: which functions a board spends its frames in.**
+  The board is sampled for twelve seconds (`DEKI:SAMPLE`) and each sample is
+  named from the firmware the editor built, with the toolchain's own
+  addr2line: functions by milliseconds a frame, a C library function once
+  for each function that called it. `slower_than_ms` counts only the frames
+  that took at least that long. `DeviceCodeProfile.h` has the pieces.
+- **`device_profile` takes `slower_than_ms`** and returns `frameTimes`,
+  `slowFrames` and `counters` with what it returned before.
+- **A failed build says its first error.** The Build panel shows the first
+  compiler error as `File.cpp:12: message` (and how many more) in place of
+  the exit code, and `build_status` returns `errors`, `errorCount` and
+  `firstError`.
+- `SerialExchange` with `rateFor`: the port moves to the rate a board says it
+  moves to, partway through its answer, with nothing lost. deki-rendering's
+  Frame Debugger uses it to take a board's frames at 921600 baud.
 - `frame_timing` returns `framesOver16ms` and `framesOver33ms`: how many
   frames missed 60 and 30 fps while it was collecting.
 
