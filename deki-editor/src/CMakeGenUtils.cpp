@@ -2,6 +2,8 @@
 #include <deki/LogSystem.h>
 #include <deki-editor/Paths.h>
 #include <deki-editor/build/PlatformConfig.h>
+// kFiltersOnAnyTarget
+#include <deki-editor/TextureSettings.h>
 #include <fstream>
 #include <sstream>
 #include <algorithm>
@@ -123,7 +125,9 @@ static void ScanPackagesDir(const fs::path& packagesDir, std::vector<PackageEntr
                         continue;
                     }
                     const std::string name = CurrentCapabilityName(p.get<std::string>());
-                    if (!IsValidCapabilityName(name))
+                    // "*" in filtersTexturesWith: filtered on every target.
+                    const bool anyTarget = into == &info.filtersTexturesWith && name == kFiltersOnAnyTarget;
+                    if (!anyTarget && !IsValidCapabilityName(name))
                     {
                         DEKI_LOG_WARNING("Package '%s': %s '%s' is not a valid capability name (lowercase "
                                          "letters, digits and . - : _ only), so no platform can provide it",

@@ -49,6 +49,12 @@ bool TargetSamplesTextures(const std::string& platformId)
     {
         return true;
     }
+    // A package that filters on any target, with no GPU too (deki-rendering
+    // draws a turned sprite's edges soft on the CPU).
+    if (FilteringCapabilities().count(kFiltersOnAnyTarget) != 0)
+    {
+        return true;
+    }
     const PlatformConfig* platform = PlatformRegistry::Instance().GetPlatform(platformId);
     if (!platform)
     {

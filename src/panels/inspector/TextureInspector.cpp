@@ -593,7 +593,7 @@ void TextureInspector::DrawTargets(const std::function<void(const std::function<
         const bool maxOverridden = maxIndex >= 0;
         const bool filterOverridden = filterIndex >= 0;
         const bool overridden = formatOverridden || maxOverridden || filterOverridden;
-        // Without a GPU the target draws Point, whatever is set.
+        // Where nothing draws it filtered the target draws Point, whatever is set.
         const bool samples = TargetSamplesTextures(platform->id);
         const int shownFilter = !samples ? 0 : (filterOverridden ? filterIndex : m_FilterIndex);
 

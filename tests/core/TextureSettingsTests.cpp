@@ -150,6 +150,11 @@ TEST(TextureSettings, ATargetFiltersOnlyWithACapabilityAPackageFiltersWith)
     EXPECT_EQ(ResolveTextureFilter(s, "filter_test_board"), Deki::TextureFilter::Point);
     EXPECT_TRUE(TargetSamplesTextures("")) << "the editor draws with a GPU";
 
+    // A package that filters on the CPU does so on every target.
+    SetTextureFilteringCapabilities({ "opengl", DekiEditor::kFiltersOnAnyTarget });
+    EXPECT_TRUE(TargetSamplesTextures("filter_test_board"));
+    EXPECT_EQ(ResolveTextureFilter(s, "filter_test_board"), Deki::TextureFilter::Bilinear);
+
     SetTextureFilteringCapabilities({});
     PlatformRegistry::Instance().UnregisterPlatform("filter_test_gpu");
     PlatformRegistry::Instance().UnregisterPlatform("filter_test_board");

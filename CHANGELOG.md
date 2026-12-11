@@ -33,6 +33,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 - `SerialExchange` with `rateFor`: the port moves to the rate a board says it
   moves to, partway through its answer, with nothing lost. deki-rendering's
   Frame Debugger uses it to take a board's frames at 921600 baud.
+- **A package can filter textures on every target**: `"*"` in its
+  `filtersTexturesWith` (`kFiltersOnAnyTarget`) means it draws them filtered
+  even where there is no GPU, on the CPU. A texture's Filter setting then
+  holds on a board too, and the inspector no longer warns that it draws
+  Point there.
 - `frame_timing` returns `framesOver16ms` and `framesOver33ms`: how many
   frames missed 60 and 30 fps while it was collecting.
 

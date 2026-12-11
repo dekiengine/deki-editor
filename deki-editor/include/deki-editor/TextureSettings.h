@@ -197,6 +197,10 @@ inline void MaxSizeDims(int srcW, int srcH, int maxSize, int& outW, int& outH)
 /// settings.
 DEKI_EDITOR_API TextureSettings ReadImageTextureSettings(const std::string& imagePath);
 
+/// In a package's filtersTexturesWith: it draws textures filtered on every
+/// target, whatever the platform offers (on the CPU).
+constexpr const char* kFiltersOnAnyTarget = "*";
+
 /// The capabilities with which the project's packages draw textures filtered
 /// (CMakeGen::TextureFilteringCapabilities of its packages). The editor sets
 /// them when it opens a project; none are set before.
@@ -204,11 +208,12 @@ DEKI_EDITOR_API void SetTextureFilteringCapabilities(std::set<std::string> capab
 
 /// Whether `platformId` draws textures filtered, so a texture's filter means
 /// something there: a platform that provides a capability some package
-/// filters with (deki-rendering's "opengl"), or "" (the editor's own desktop).
+/// filters with (deki-3d's "opengl"), any platform when a package filters on
+/// every target (kFiltersOnAnyTarget), or "" (the editor's own desktop).
 DEKI_EDITOR_API bool TargetSamplesTextures(const std::string& platformId);
 
 /// The filter an image is drawn with on `platformId`: FilterFor's, or Point
-/// where the target has no GPU (TargetSamplesTextures), and for a name that
+/// where nothing draws it filtered (TargetSamplesTextures), and for a name that
 /// is not a filter. What the compiled image and mesh record.
 DEKI_EDITOR_API Deki::TextureFilter ResolveTextureFilter(const TextureSettings& settings,
                                                          const std::string& platformId);
