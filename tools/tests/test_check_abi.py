@@ -59,6 +59,13 @@ class ExtractVirtuals(unittest.TestCase):
         for absent in ("NotReal", "AlsoNotReal", "Nested", "Deeper", "Overridden", "PlainMethod"):
             self.assertNotIn(absent, joined)
 
+    def test_attributes_do_not_change_a_signature(self):
+        # [[maybe_unused]] in place of (void)x, or [[nodiscard]] on a getter,
+        # leaves every slot where it was: no lock change, no ABI bump.
+        header = HEADER.replace("virtual void Inline(int a)", "[[nodiscard]] virtual void Inline([[maybe_unused]] int a)")
+        header = header.replace("int32_t height = 240", "[[maybe_unused]] int32_t height = 240")
+        self.assertEqual(self.table(header), self.table())
+
     def test_class_not_found_is_an_error(self):
         with self.assertRaises(abi.AbiError):
             abi.class_body(HEADER, "Missing")

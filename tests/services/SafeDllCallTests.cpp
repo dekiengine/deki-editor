@@ -1,8 +1,6 @@
 #include <gtest/gtest.h>
 #include "services/SafeDllCall.h"
 
-#ifdef _WIN32
-
 using namespace DekiEditor;
 
 // ============================================================================
@@ -88,8 +86,9 @@ TEST(SafeDllCall, ValidInitReturnsZero)
 // Crashing function calls - SEH should catch and return failure
 // ============================================================================
 
-// These functions deliberately trigger access violations.
-// SafeDllCall.cpp (compiled with /EHa) catches them via __try/__except.
+// These functions deliberately trigger access violations. SafeDllCall.cpp
+// catches them with __try/__except under MSVC and with FaultGuard everywhere
+// else (MinGW, Linux, macOS), as PlayModeGuardTests do.
 
 static void CrashingVoidFunc()
 {
@@ -194,14 +193,3 @@ TEST(SafeDllCall, FailingInitReturnsErrorCode)
     int result = SafeCallInit(FailingInitFunc, "test::FailingInitFunc");
     EXPECT_EQ(result, 5);  // Should return the actual error code, not -1
 }
-
-#else
-
-// On non-Windows the inline wrappers call straight through, and a crash test
-// would kill the process.
-TEST(SafeDllCall, NonWindowsValidCallWorks)
-{
-    EXPECT_TRUE(true);  // Placeholder
-}
-
-#endif

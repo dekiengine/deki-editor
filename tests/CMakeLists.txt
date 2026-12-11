@@ -766,6 +766,16 @@ deki_add_package_tests(deki-ble TARGET DekiBLETests SOURCES DekiBLE.cpp DekiBLEP
 # window), linked to the SDL3 the editor builds or fetches.
 deki_add_package_tests(deki-sdl3-integration TARGET DekiSDL3IntegrationTests
                        SOURCES SDL3Input.cpp SDL3Gamepad.cpp LIBS ${DEKI_SDL3_TARGET})
+# A shared SDL3 goes beside the tests as it goes beside the editor: a tree that
+# builds the tests and not DekiEditor had no SDL3.dll in bin/, so the program
+# could not start and listing its tests failed the build. Before the link, so
+# it is there when gtest_discover_tests runs the program after it.
+if(TARGET DekiSDL3IntegrationTests AND TARGET SDL3::SDL3-shared)
+    add_custom_command(TARGET DekiSDL3IntegrationTests PRE_LINK
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:SDL3::SDL3-shared>"
+                "$<TARGET_FILE_DIR:DekiSDL3IntegrationTests>"
+        COMMENT "Copying SDL3.dll next to DekiSDL3IntegrationTests")
+endif()
 
 # deki-lovyangfx-integration off a device: the stubs it compiles to and its
 # plugin entry file. The driver itself only builds for ESP32.

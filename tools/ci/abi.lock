@@ -4,7 +4,7 @@
 # A change below is an ABI break: bump kDekiReflectionAbiVersion in
 # deki-engine/include/deki/interop/ReflectionAbi.h in the same commit and
 # say what changed in deki-engine/CHANGELOG.md.
-abi_version: 24
+abi_version: 25
 
 class Deki::Component (11 virtual)
   ~Component()
@@ -19,7 +19,7 @@ class Deki::Component (11 virtual)
   bool NeedsRuntimeUpdate() const
   void OnPropertyChanged(const char* propertyName)
 
-class Deki::IDisplay (22 virtual)
+class Deki::IDisplay (24 virtual)
   ~IDisplay()
   bool Initialize(int32_t width, int32_t height)
   void Shutdown()
@@ -39,6 +39,8 @@ class Deki::IDisplay (22 virtual)
   void ClearActiveUIOverlay()
   uint8_t* GetRenderBuffer(int32_t* width, int32_t* height)
   void SetBacklight(bool on)
+  void SetBrightness(float brightness)
+  bool HasBrightness() const
   uint32_t GetRefreshPeriodUs() const
   void SetRefreshesPerFrame(uint32_t refreshes)
   bool GetFramesShown(uint64_t* frames, uint64_t* lastShownUs) const
@@ -158,6 +160,11 @@ class Deki::ISortableProvider (2 virtual)
   ~ISortableProvider()
   int32_t GetSortingOrder() const
 
+class Deki::SetupComponent (3 virtual)
+  ~SetupComponent()
+  void Setup(SetupCallback onComplete)
+  const char* GetSetupName() const
+
 class DekiEditor::CustomEditor (11 virtual)
   ~CustomEditor()
   const char* GetComponentName() const
@@ -176,6 +183,25 @@ class DekiEditor::EditorExtension (3 virtual)
   EditorType GetEditorType() const
   const char* GetName() const
 
+class DekiEditor::AssetTypeEditor (9 virtual)
+  const char* GetTypeName() const
+  const char* GetDisplayName() const
+  const char* GetExtension() const
+  std::vector<std::string> GetExtensions() const
+  const char* GetDefaultContent() const
+  int GetCompileTarget() const
+  bool Compile(const std::string&, std::vector<uint8_t>&, int&, int&)
+  bool CompileToFile(const std::string&, const std::string&)
+  bool OnInspectorGUI(std::string&, const std::string&, const std::string&)
+
+class DekiEditor::FileInspector (6 virtual)
+  ~FileInspector()
+  const char** GetExtensions() const
+  int GetExtensionCount() const
+  void OnInspectorGUI(const std::string& assetPath, const std::string& assetGuid)
+  bool OverridesCacheStatus() const
+  bool IsCached(const std::string& assetGuid) const
+
 class DekiEditor::EditorWindow (13 virtual)
   ~EditorWindow()
   const char* GetTitle()
@@ -190,3 +216,44 @@ class DekiEditor::EditorWindow (13 virtual)
   void OpenFile(const char* filePath, const char* cachePath)
   bool SaveSession(std::string&)
   void RestoreSession(const std::string&)
+
+class DekiEditor::CliTool (4 virtual)
+  const char* GetToolName() const
+  const char* GetToolDescription() const
+  const char* GetInputSchema() const
+  bool Run(const CliToolContext& context, const std::string& argsJson, std::string& resultJson, std::string& error)
+
+class DekiEditor::Command (8 virtual)
+  ~Command()
+  std::string GetDescription() const
+  void Execute()
+  void Undo()
+  void Redo()
+  bool CanMerge(const Command* other) const
+  void Merge(const Command* other)
+  bool ReferencesAny(const DeadMemory& dead) const
+
+class DekiEditor::ProfilerSource (4 virtual)
+  ~ProfilerSource()
+  const char* Lane() const
+  void SetRecording(bool recording)
+  void Collect(std::vector<ProfilerSpan>& out)
+
+class DekiEditor::IAssetImporter (5 virtual)
+  ~IAssetImporter()
+  std::vector<std::string> GetSupportedExtensions() const
+  std::string GetImporterName() const
+  ImportResult Import(const std::string& sourcePath, const std::string& cachePath)
+  bool NeedsReimport(const std::string& sourcePath, const std::string& cachePath) const
+
+class IPackageInstaller (10 virtual)
+  ~IPackageInstaller()
+  std::string GetId() const
+  std::string GetPlatformName() const
+  bool IsApplicable(const std::string& projectPath) const
+  std::vector<PackageEntry> GetInstalledPackages(const std::string& projectPath)
+  void Install(const std::string& projectPath, const PackageEntry& pkg, const std::string& version, PackageCallback callback)
+  void Remove(const std::string& projectPath, const PackageEntry& pkg, PackageCallback callback)
+  std::vector<CoreDependency> GetCoreDependencies() const
+  void EnsureCoreDependencies(const std::string& projectPath)
+  bool IsCoreDependency(const std::string& name) const

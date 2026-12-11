@@ -10,6 +10,16 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 - `frame_timing` returns `framesOver16ms` and `framesOver33ms`: how many
   frames missed 60 and 30 fps while it was collecting.
 
+### Changed
+- **`kDekiBuilderAbiVersion` is 5**, so builder plugins are rebuilt with this
+  editor. 0.50.0 gave `FeatureEntry` `defaultEnabled` and `BuildOptions` and
+  `ExecutableCMakeOptions` `development` without a bump, and the handshake
+  does not see a `FeatureEntry`'s size.
+- `check_abi.py` locks the virtual tables of `SetupComponent`,
+  `AssetTypeEditor`, `FileInspector`, `CliTool`, `Command`, `ProfilerSource`,
+  `IAssetImporter` and `IPackageInstaller` too, and ignores attributes such
+  as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
+
 ### Fixed
 - **Moving around the Scene View no longer stutters on a big scene.** A pan
   or a zoom drew the whole canvas again, about 100 ms on a full-screen
@@ -19,6 +29,10 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   so the editor and the game keep their frame rate (home-50 in a Debug
   editor: 13 fps to about 40). Needs `deki-rendering` to draw edges; without
   it the Scene View draws whole, as before.
+- The `SafeDllCall` tests run on Linux and macOS too, where a placeholder that
+  checked nothing stood in for them.
+- `DekiSDL3IntegrationTests` gets `SDL3.dll` beside it, so a build folder
+  that builds the tests without the editor can list and run them.
 
 ## 0.50.1 - 2026-12-06
 

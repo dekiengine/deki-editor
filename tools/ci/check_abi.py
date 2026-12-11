@@ -58,9 +58,19 @@ CLASSES: dict[str, Path] = {
     "Deki::ICamera": ENGINE / "ICamera.h",
     "Deki::IClipProvider": ENGINE / "IClipProvider.h",
     "Deki::ISortableProvider": ENGINE / "ISortableProvider.h",
+    "Deki::SetupComponent": ENGINE / "SetupComponent.h",
     "DekiEditor::CustomEditor": EDITOR / "CustomEditor.h",
     "DekiEditor::EditorExtension": EDITOR / "EditorExtension.h",
+    "DekiEditor::AssetTypeEditor": EDITOR / "EditorExtension.h",
+    "DekiEditor::FileInspector": EDITOR / "EditorExtension.h",
     "DekiEditor::EditorWindow": EDITOR / "EditorWindow.h",
+    "DekiEditor::CliTool": EDITOR / "CliTool.h",
+    "DekiEditor::Command": EDITOR / "Command.h",
+    "DekiEditor::ProfilerSource": EDITOR / "ProfilerSources.h",
+    "DekiEditor::IAssetImporter": EDITOR / "IAssetImporter.h",
+    # Package installers come from package DLLs that PackageLoader has checked
+    # against this version (PackageInstallerPlugin.h has no handshake of its own).
+    "IPackageInstaller": EDITOR / "PackageContract.h",
 }
 
 
@@ -189,6 +199,9 @@ def extract_virtuals(body: str, where: str) -> list[str]:
                     break
                 j += 1
             raw = body[i + 7:j]
+            # Attributes such as [[maybe_unused]] or [[nodiscard]] change no
+            # slot: a parameter marked unused is the same function.
+            raw = re.sub(r"\[\[.*?\]\]", " ", raw, flags=re.S)
             sig = " ".join(raw.split())
             sig = _drop_default_args(sig)
             sig = re.sub(r"\s*=\s*(0|default|delete)\s*$", "", sig)
