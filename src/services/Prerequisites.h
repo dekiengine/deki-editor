@@ -2,8 +2,9 @@
 
 // Build prerequisites the editor shells out to.
 //
-// Building a project drives cmake, a generator, a C++ compiler, git (to
-// install packages) and curl (to reach the registry). None of that is bundled
+// Building a project drives cmake, a generator, a C++ compiler and curl
+// (to reach the registry; Windows uses WinHTTP). git is optional: without it
+// packages download as zip files. None of that is bundled
 // on Linux/macOS; on Windows only ninja and sccache are. A missing tool would
 // show up minutes into a build as a CMake or clone error with no hint of the
 // cause. The reflection codegen is the sharpest case: it needs GCC 16+ for

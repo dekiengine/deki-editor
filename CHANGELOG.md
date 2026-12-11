@@ -7,6 +7,17 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **Packages install without git.** Where git is not installed, a package
+  on GitHub downloads as the zip of its commit: the commit the project's
+  lock pins, or the tag's, so it is exactly what a clone would check out.
+  git is no longer a prerequisite; it only adds working clones, for
+  developing a package and pushing it. A zip-installed package with files
+  edited since is copied to `package-backups/<name>-<version>/` in the
+  project before a new version replaces it.
+- The release workflow, and CI on pull requests, unpack the Windows archive
+  and build a new project with nothing installed: only Windows on `PATH`, no
+  git, CMake or Python, and an empty user profile
+  (`tools/ci/first-install-check.ps1`).
 - `frame_timing` returns `framesOver16ms` and `framesOver33ms`: how many
   frames missed 60 and 30 fps while it was collecting.
 

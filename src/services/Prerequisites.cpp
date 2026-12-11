@@ -266,7 +266,13 @@ std::vector<Prerequisite> CheckPrerequisites()
 
     results.push_back(CheckReflectionCompiler());
     results.push_back(CheckTool(ResolveTool("cmake"), "configures and drives every project build", cmakeInstall, true));
-    results.push_back(CheckTool("git", "installs packages declared by the project", gitInstall, true));
+    // Not required: without git, packages are downloaded from GitHub as zip
+    // files (installers/PackageArchive.h). git only adds working clones, for
+    // developing a package and pushing it.
+    results.push_back(CheckTool("git",
+                                "keeps packages as git clones you can edit and push; without it they are downloaded "
+                                "as zip files",
+                                gitInstall, false));
 
 #ifdef _WIN32
     // ninja and sccache ship next to the executable on Windows. The compiler
@@ -296,6 +302,14 @@ std::vector<Prerequisite> CheckPrerequisites()
                                 "brew install curl", false));
 #else
                                 "sudo apt install curl", false));
+#endif
+    // Not required either: it unpacks the packages downloaded when git is
+    // missing, and macOS and most desktop distributions have it.
+    results.push_back(CheckTool("unzip", "unpacks packages downloaded without git",
+#if defined(__APPLE__)
+                                "brew install unzip", false, "-v"));
+#else
+                                "sudo apt install unzip", false, "-v"));
 #endif
 #endif
 

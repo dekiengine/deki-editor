@@ -6,6 +6,7 @@
 #include "../PackageLoader.h"
 #include <deki-editor/VersionCompare.h>
 #include "../GitProcess.h"
+#include "PackageArchive.h"
 #include "../PackageIntegrity.h"
 #include "../HostedRename.h"
 #include <deki-editor/SafeNames.h>
@@ -19,6 +20,34 @@
 
 namespace
 {
+// The commit the project's lock records for package `id` at `version`, or ""
+// when the lock pins none (another version, or no lock yet).
+std::string LockedCommit(const std::string& projectPath, const std::string& id, const std::string& version)
+{
+    std::ifstream in(fs::path(projectPath) / DekiEditor::GetPackageLockFileName());
+    const nlohmann::json lock = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+    if (!lock.is_object() || !lock.contains("packages") || !lock["packages"].is_object() ||
+        !lock["packages"].contains(id))
+    {
+        return "";
+    }
+    const nlohmann::json& pinned = lock["packages"][id];
+    if (!pinned.is_object() || pinned.value("installedVersion", "") != version)
+    {
+        return "";
+    }
+    const std::string commit = pinned.value("commit", "");
+    return DekiEditor::PackageArchive::IsCommitId(commit) ? commit : "";
+}
+
+// The version .deki-package.json records for an installed package, or "".
+std::string InstalledVersion(const fs::path& packageDir)
+{
+    std::ifstream in(packageDir / ".deki-package.json");
+    const nlohmann::json meta = in ? nlohmann::json::parse(in, nullptr, false) : nlohmann::json();
+    return meta.is_object() ? meta.value("version", "") : "";
+}
+
 // package.cmake exists only when the package compiles something; a data-only
 // package (a board pack shipping platforms/<id>/) has just package.json.
 bool IsPackageDirectory(const fs::path& dir)
@@ -367,6 +396,12 @@ std::vector<PackageEntry> DekiPackageInstaller::GetInstalledPackages(const std::
 void DekiPackageInstaller::ExcludeFromGitLocally(const fs::path& repoDir, const std::string& entry) const
 {
     std::error_code ec;
+    // A zip install has no .git, and creating one would make it look like a
+    // clone to every later install.
+    if (!fs::is_directory(repoDir / ".git", ec))
+    {
+        return;
+    }
     const fs::path infoDir = repoDir / ".git" / "info";
     if (!fs::exists(infoDir) && !fs::create_directories(infoDir, ec))
     {
@@ -629,6 +664,31 @@ void DekiPackageInstaller::Install(const std::string& projectPath, const Package
     const std::string dirArg = packageDir.string();
     const bool isExistingClone = fs::exists(packageDir / ".git");
     std::string output;
+    std::string archiveCommit;
+
+    // The commit the project's lock pins for this version, when it pins one.
+    // A clone checks it after checking out; a zip install downloads it by id.
+    const std::string pinnedCommit = LockedCommit(projectPath, pkg.id, version);
+
+    // Without git, a GitHub package comes as the zip of its commit. Anything
+    // else (a clone already here, another host) needs git, and says so.
+    const bool useGit = isExistingClone || DekiEditor::IsGitAvailable();
+    const std::optional<DekiEditor::PackageArchive::GitHubRepo> gitHubRepo =
+        DekiEditor::PackageArchive::ParseGitHubUrl(gitUrl);
+    if (!useGit && !gitHubRepo)
+    {
+        callback(false, "'" + repoName + "' is not on GitHub (" + gitUrl +
+                            "), so it can only be installed with git. Install git, then try again.");
+        return;
+    }
+
+    if (isExistingClone && !DekiEditor::IsGitAvailable())
+    {
+        callback(false, "'" + repoName +
+                            "' is a git clone, and git is not installed, so its version cannot be changed. Install "
+                            "git, or remove the package and add it again to download it instead.");
+        return;
+    }
 
     if (isExistingClone)
     {
@@ -703,10 +763,24 @@ void DekiPackageInstaller::Install(const std::string& projectPath, const Package
     }
     else
     {
-        // Not a clone: a first install, or a snapshot install without .git.
-        // Either way there is no history to keep.
+        // Not a clone: a first install, or a zip install without .git.
+        // There is no history to keep, but a zip install may have files the
+        // user edited, which go to a backup first.
         if (fs::exists(packageDir))
         {
+            fs::path backup;
+            std::string backupError;
+            if (!DekiEditor::PackageArchive::BackUpIfEdited(projectPath, packageDir, InstalledVersion(packageDir),
+                                                           backup, backupError))
+            {
+                callback(false, backupError + ". The package was left as it is.");
+                return;
+            }
+            if (!backup.empty())
+            {
+                DEKI_LOG_WARNING("'%s' had edited files; the edited copy is in %s", repoName.c_str(),
+                                 backup.string().c_str());
+            }
             DekiEditor::RemoveTree(packageDir, ec);
             if (ec)
             {
@@ -715,14 +789,35 @@ void DekiPackageInstaller::Install(const std::string& projectPath, const Package
             }
         }
 
-        // Full clone, not --depth 1: the working copy is meant to be edited and
-        // pushed with ordinary git tools, which a shallow clone makes awkward.
-        // Package repos are small and source-only, so history costs little.
-        if (RunGit({ "clone", "--branch", gitRef, "--", gitUrl, dirArg }, output) != 0)
+        if (useGit)
         {
-            DekiEditor::RemoveTree(packageDir, ec);  // clean up partial clone
-            callback(false, "Git clone failed: " + output);
-            return;
+            // Full clone, not --depth 1: the working copy is meant to be edited and
+            // pushed with ordinary git tools, which a shallow clone makes awkward.
+            // Package repos are small and source-only, so history costs little.
+            if (RunGit({ "clone", "--branch", gitRef, "--", gitUrl, dirArg }, output) != 0)
+            {
+                // Clean up the partial clone.
+                DekiEditor::RemoveTree(packageDir, ec);
+                callback(false, "Git clone failed: " + output);
+                return;
+            }
+        }
+        else
+        {
+            // The pinned commit by id, so the download is exactly what the
+            // lock recorded; otherwise the tag or branch, whose commit the
+            // archive names.
+            const std::string archiveRef = pinnedCommit.empty() ? gitRef : pinnedCommit;
+            DEKI_LOG_INFO("Downloading '%s' %s (git is not installed, so as a zip)", repoName.c_str(),
+                          version.c_str());
+            std::string archiveError;
+            if (!DekiEditor::PackageArchive::Install(*gitHubRepo, archiveRef, isBranch && pinnedCommit.empty(),
+                                                     packageDir, archiveCommit, archiveError))
+            {
+                callback(false, archiveError);
+                return;
+            }
+            DekiEditor::PackageArchive::WriteFileList(packageDir);
         }
     }
 
@@ -731,8 +826,10 @@ void DekiPackageInstaller::Install(const std::string& projectPath, const Package
     // release, or a compromised upstream), and this code is compiled and
     // loaded unread. Only the version the lock pins is checked, so choosing
     // another version still works.
-    std::string headCommit;
-    if (RunGit({ "-C", dirArg, "rev-parse", "HEAD" }, headCommit) == 0)
+    // Only in a clone: in a folder without .git, git would answer for
+    // whatever repository encloses the project.
+    std::string headCommit = archiveCommit;
+    if (fs::exists(packageDir / ".git", ec) && RunGit({ "-C", dirArg, "rev-parse", "HEAD" }, headCommit) == 0)
     {
         while (!headCommit.empty() && (headCommit.back() == '\n' || headCommit.back() == '\r'))
         {
@@ -941,6 +1038,19 @@ void DekiPackageInstaller::Remove(const std::string& projectPath, const PackageE
     std::error_code ec;
     if (wasInstalled)
     {
+        fs::path backup;
+        std::string backupError;
+        if (!DekiEditor::PackageArchive::BackUpIfEdited(projectPath, packageDir, InstalledVersion(packageDir), backup,
+                                                       backupError))
+        {
+            callback(false, backupError + ". The package was left as it is.");
+            return;
+        }
+        if (!backup.empty())
+        {
+            DEKI_LOG_WARNING("'%s' had edited files; the edited copy is in %s", repoName.c_str(),
+                             backup.string().c_str());
+        }
         DekiEditor::RemoveTree(packageDir, ec);
         if (ec)
         {

@@ -27,6 +27,10 @@ namespace DekiEditor
 /// `output` says why).
 int RunGit(const std::vector<std::string>& args, std::string& output);
 
+/// Whether git can be run. Without it, packages install from GitHub's zip
+/// archives instead of as clones (installers/PackageArchive.h).
+bool IsGitAvailable();
+
 /// Why git must not run in `repoDir` ("" when it may): the command-running
 /// settings in its .git/config. Exposed for the tests.
 std::string GitConfigRunsCommands(const std::string& repoDir);

@@ -228,33 +228,29 @@ jobs:
     needs: windows
     runs-on: windows-latest
     timeout-minutes: 45
-    defaults:
-      run:
-        shell: bash
     steps:
+      # For tools/ci/first-install-check.ps1 only; the editor never sees the checkout.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+          submodules: false
       - uses: actions/download-artifact@v8
         with:
           name: release-windows
           path: archive
-      - name: Unpack, new project, build
+      # As on a new PC: only Windows on PATH (no git, CMake or Python, all of
+      # which the runner has) and an empty user profile. The packages as they
+      # are about to be released: each one the new project has, at its master
+      # (pushed before the editor is tagged; docs/releasing.md). The registry
+      # still has the last release's.
+      - name: Unpack, new project, build, with nothing installed
+        shell: pwsh
         run: |
-          set -e
-          cd archive
-          unzip -q DekiEditor-*-windows-x86_64.zip
-          editor="$PWD/DekiEditor-windows-x86_64/DekiEditor.exe"
-          parent="$RUNNER_TEMP/smoke"
-          mkdir -p "$parent"
-          "$editor" --new-project fresh "$parent"
-          # The packages as they are about to be released: each one the new
-          # project has, at its master (pushed before the editor is tagged;
-          # docs/releasing.md). The registry still has the last release's.
-          for p in $(python -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            "$editor" --packages-add "$p" --version branch:master "$parent/fresh"
-          done
-          "$editor" --build-code "$parent/fresh"
-          "$editor" --build-firmware --platform native_simulator "$parent/fresh"
+          $zip = Get-ChildItem archive -Filter 'DekiEditor-*-windows-x86_64.zip' | Select-Object -First 1
+          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -Firmware
       - name: Editor log on failure
         if: failure()
+        shell: bash
         run: cat "$APPDATA/DekiEditor/Editor.log" 2>/dev/null || true
 
   smoke-linux:
@@ -275,6 +271,10 @@ jobs:
         with:
           name: release-linux
           path: archive
+      # A Linux desktop without git: packages then come as zip files. The
+      # container is thrown away after the job.
+      - name: Hide git
+        run: mv "$(command -v git)" "$(command -v git).hidden"
       - name: Unpack, new project, build
         run: |
           cd archive

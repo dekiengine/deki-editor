@@ -1,0 +1,95 @@
+# What someone with a new Windows PC does first: unpack the downloaded archive,
+# make a project and build it, with nothing else installed.
+#
+# The editor runs with a PATH holding only Windows' own folders and a new,
+# empty user profile, so nothing a developer machine or a CI runner has (git,
+# CMake, Python, MSYS2, an earlier install's toolchains or settings) can stand
+# in for what the archive should carry. The check first proves those tools are
+# out of reach, so a runner image that puts them somewhere new cannot make it
+# pass by accident.
+#
+# Used by tools/package-windows.ps1 (its project check), the release workflow
+# and CI.
+#
+# Usage: tools\ci\first-install-check.ps1 -Archive <DekiEditor-*.zip> [-Master] [-Firmware] [-KeepRoot]
+#   -Master    each package of the new project at its master branch rather
+#              than the registry's release, as CI tests an editor with
+#   -Firmware  also build the project as a desktop program (native_simulator)
+#   -Root      the folder to unpack, keep the user profile and make the project
+#              in (default: a new one in the temp folder)
+#   -KeepRoot  leave the unpacked archive and project for a look afterwards
+
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [string]$Archive,
+    [switch]$Master,
+    [switch]$Firmware,
+    [string]$Root = "",
+    [switch]$KeepRoot
+)
+
+$ErrorActionPreference = 'Stop'
+
+$Archive = (Resolve-Path $Archive).Path
+$root = if ($Root) { $Root } else { Join-Path ([System.IO.Path]::GetTempPath()) "deki-first-install-$PID" }
+if (Test-Path $root) { throw "$root already exists; give a new folder." }
+$userProfile = Join-Path $root 'user'
+# Under a folder called tests, as people keep projects (D:\deki\tests\<name>):
+# a build that matched tests/ on the whole path once left out every package.
+$projects = Join-Path $root 'tests'
+New-Item -ItemType Directory -Force -Path $userProfile, $projects | Out-Null
+
+# Windows' own tar.exe, as a user's Explorer "Extract all" needs nothing else.
+$tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+& $tar -x -f $Archive -C $root
+if ($LASTEXITCODE -ne 0) { throw "$tar could not unpack $Archive" }
+$editor = Get-ChildItem $root -Filter DekiEditor.exe -Recurse -Depth 1 | Select-Object -First 1
+if (-not $editor) { throw "No DekiEditor.exe in $Archive" }
+
+$saved = @{ PATH = $env:PATH; USERPROFILE = $env:USERPROFILE; HOME = $env:HOME; MSYSTEM = $env:MSYSTEM }
+$failure = $null
+try {
+    $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;" +
+                "$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+    $env:USERPROFILE = $userProfile
+    $env:HOME = $userProfile
+    Remove-Item Env:MSYSTEM, Env:DEKI_GXX16 -ErrorAction SilentlyContinue
+
+    $reachable = @('git', 'cmake', 'ninja', 'python', 'python3', 'g++', 'gcc') |
+        Where-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue }
+    if ($reachable) { throw "Not a clean machine: $($reachable -join ', ') still on PATH." }
+
+    # The editor is a GUI-subsystem program, which the call operator does not wait for.
+    function Invoke-Editor([string[]]$EditorArgs) {
+        $line = ($EditorArgs | ForEach-Object { "`"$_`"" }) -join ' '
+        $p = Start-Process -FilePath $editor.FullName -ArgumentList $line -NoNewWindow -Wait -PassThru
+        if ($p.ExitCode -ne 0) { throw "DekiEditor $($EditorArgs[0]) failed (exit $($p.ExitCode))." }
+        Write-Host "    $($EditorArgs[0]): ok"
+    }
+
+    Write-Host "==> First install from $(Split-Path -Leaf $Archive) (no git, CMake or Python on PATH)"
+    $project = Join-Path $projects 'first-project'
+    Invoke-Editor @('--new-project', 'first-project', $projects)
+    if ($Master) {
+        $names = (Get-Content (Join-Path $project 'deki-packages.json') -Raw | ConvertFrom-Json).packages.PSObject.Properties.Name
+        foreach ($name in $names) {
+            Invoke-Editor @('--packages-add', $name, '--version', 'branch:master', $project)
+        }
+    }
+    Invoke-Editor @('--build-code', $project)
+    if ($Firmware) {
+        Invoke-Editor @('--build-firmware', '--platform', 'native_simulator', $project)
+    }
+} catch {
+    $failure = $_.Exception.Message
+    $log = Join-Path $env:APPDATA 'DekiEditor\Editor.log'
+    if (Test-Path $log) { Get-Content $log -Tail 80 | Write-Host }
+} finally {
+    foreach ($name in $saved.Keys) {
+        if ($null -eq $saved[$name]) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }
+        else { Set-Item "Env:$name" $saved[$name] }
+    }
+    if (-not $KeepRoot) { Remove-Item -Recurse -Force $root -ErrorAction SilentlyContinue }
+}
+if ($failure) { throw $failure }
+Write-Host "    a new project built with nothing installed"

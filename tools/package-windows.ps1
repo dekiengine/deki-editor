@@ -462,46 +462,20 @@ Write-Host "    sha256 $hash"
 
 # --- project check ---------------------------------------------------------
 # What a user does first: unpack the archive, create a project and build its
-# code, with a PATH holding only Windows and git (which installs the project's
-# packages). CI's smoke jobs run the editor from its build tree, where the
-# engine, the import libraries and MSYS2's DLLs are all at hand, so only this
-# proves the archive works on its own. It runs from the unpacked zip in the
-# temp folder rather than from dist\: two levels above dist\'s editor is this
-# repository, whose deki-engine the editor's source-checkout lookup would find
-# in place of a missing sdk\. Skipped with -SkipProjectCheck; it compiles every
-# starter package, which takes minutes. A failure deletes the archive.
+# code, on a PATH with only Windows on it (no git, CMake or Python) and a new
+# user profile (tools/ci/first-install-check.ps1). CI's smoke jobs run the
+# editor from its build tree, where the engine, the import libraries and
+# MSYS2's DLLs are all at hand, so only this proves the archive works on its
+# own. It runs from the unpacked zip in the temp folder rather than from
+# dist\: two levels above dist's editor is this repository, whose deki-engine
+# the editor's source-checkout lookup would find in place of a missing sdk\.
+# Skipped with -SkipProjectCheck; it compiles every starter package, which
+# takes minutes. A failure deletes the archive.
 if (-not $SkipProjectCheck) {
-    Write-Host "==> Building a new project with the unpacked archive"
-    $git = Get-Command git -ErrorAction SilentlyContinue
-    if (-not $git) { Write-Error "git is needed for the project check (it installs the starter packages)." }
-    $checkRoot = Join-Path ([System.IO.Path]::GetTempPath()) "deki-archive-check-$PID"
-    New-Item -ItemType Directory -Force -Path "$checkRoot\projects" | Out-Null
-    $savedPath = $env:PATH
-    $failure = $null
     try {
-        & $bsdtar -x -f $archive -C $checkRoot
-        if ($LASTEXITCODE -ne 0) { throw "$bsdtar could not unpack $archive" }
-        $exe = Join-Path $checkRoot "$(Split-Path -Leaf $Dist)\DekiEditor.exe"
-        $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;" +
-                    (Split-Path $git.Source -Parent)
-        # The editor is a GUI-subsystem program, which the call operator does not wait for.
-        foreach ($verb in @(@('--new-project', 'deki-check', "$checkRoot\projects"),
-                            @('--build-code', "$checkRoot\projects\deki-check"))) {
-            $p = Start-Process -FilePath $exe -ArgumentList ($verb | ForEach-Object { "`"$_`"" }) `
-                               -NoNewWindow -Wait -PassThru
-            if ($p.ExitCode -ne 0) {
-                throw "The packaged editor failed '$($verb[0])' (exit $($p.ExitCode)); see %APPDATA%\DekiEditor\Editor.log."
-            }
-            Write-Host "    $($verb[0]): ok"
-        }
+        & (Join-Path $PSScriptRoot 'ci\first-install-check.ps1') -Archive $archive
     } catch {
-        $failure = $_.Exception.Message
-    } finally {
-        $env:PATH = $savedPath
-        Remove-Item -Recurse -Force $checkRoot -ErrorAction SilentlyContinue
-    }
-    if ($failure) {
         Remove-Item $archive, "$archive.sha256" -Force -ErrorAction SilentlyContinue
-        Write-Error "$failure The archive was deleted."
+        Write-Error "$($_.Exception.Message) The archive was deleted."
     }
 }

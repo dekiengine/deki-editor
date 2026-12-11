@@ -7,7 +7,8 @@
 # The "smoke" jobs go one step further and do what a user does: create a
 # project, build it (packages cloned from the public registry, compiled with
 # the same GCC), verify its scene and render it, and compare the pixel hash to
-# tools/ci/golden-scaffold.txt. That is a cold build of several packages, so
+# tools/ci/golden-scaffold.txt. "first-install-windows" does it from the
+# packaged archive on a machine with nothing installed, no git included. That is a cold build of several packages, so
 # it runs on pull requests, nightly and on manual dispatch rather than on every push.
 #
 # The "demo" jobs do the same with deki-demo on every board it targets: its
@@ -522,6 +523,51 @@ jobs:
           python tools/ci/check_golden.py render.txt tools/ci/golden-scaffold.txt
       - name: Editor log on failure
         if: failure()
+        run: cat "$APPDATA/DekiEditor/Editor.log" 2>/dev/null || true
+
+  # The archive a user downloads, made from this build, on a machine with
+  # nothing installed: only Windows on PATH (no git, CMake, Python or MSYS2)
+  # and an empty user profile (tools/ci/first-install-check.ps1). The smoke
+  # job above runs the editor from its build tree with MSYS2 and git at hand,
+  # so it cannot see a first install that needs one of them. The release
+  # workflow runs the same check on the archive it publishes.
+  first-install-windows:
+    name: First install (Windows archive, nothing installed)
+    needs: windows
+    if: github.event_name != 'push'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      # actions/checkout first: a local composite action only exists once the tree is there.
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
+      # The engine sources the archive's sdk\ carries.
+      - uses: ./.github/actions/checkout-with-engine
+      # The compiler the archive carries: the one the editor was built with.
+      - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2
+        id: msys2
+        with:
+          msystem: MINGW64
+          release: false
+          update: true
+          path-type: inherit
+          install: mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake mingw-w64-x86_64-ninja
+      - uses: actions/download-artifact@v8
+        with:
+          name: editor-windows
+          path: build
+      - name: Package
+        shell: pwsh
+        run: tools/package-windows.ps1 -BuildDir build -Msys2 "${{ steps.msys2.outputs.msys2-location }}" -SkipProjectCheck
+      - name: Unpack, new project, build, with nothing installed
+        shell: pwsh
+        run: |
+          $zip = Get-ChildItem dist -Filter 'DekiEditor-*-windows-x86_64.zip' | Select-Object -First 1
+          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -Firmware
+      - name: Editor log on failure
+        if: failure()
+        shell: bash
         run: cat "$APPDATA/DekiEditor/Editor.log" 2>/dev/null || true
 
   smoke-linux:

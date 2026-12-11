@@ -1,6 +1,7 @@
 #include "GitProcess.h"
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
@@ -323,5 +324,22 @@ int RunGitUnchecked(const std::vector<std::string>& args, std::string& output)
 #endif
 }
 }  // namespace
+
+bool IsGitAvailable()
+{
+    // Only a yes is kept: git installed while the editor runs is found on the
+    // next install, and a machine that has it is not asked again.
+    static std::atomic<bool> s_Found{ false };
+    if (s_Found)
+    {
+        return true;
+    }
+    std::string output;
+    if (RunGit({ "--version" }, output) == 0 && output.rfind("git version", 0) == 0)
+    {
+        s_Found = true;
+    }
+    return s_Found;
+}
 
 }  // namespace DekiEditor
