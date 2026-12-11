@@ -226,7 +226,7 @@ TEST_F(ObjectSerializationTest, RestoreComponentProperties_AssetRef_RestoresBoth
     data.properties["assetRef"] = nlohmann::json{ { "guid", "restored-guid" }, { "source", "restored-source" } };
 
     // Pre-set ptr to non-null to verify it gets cleared
-    m_Component->assetRef.ptr = (void*)0x12345678;
+    m_Component->assetRef.ptr = reinterpret_cast<void*>(0x12345678);
 
     RestoreComponentProperties(m_Component, data);
 
