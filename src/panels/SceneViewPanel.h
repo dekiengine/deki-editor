@@ -4,6 +4,7 @@
 
 #include "scene_view/SceneViewTypes.h"
 #include "imgui.h"
+#include <deki/providers/Rect.h>
 #include <memory>
 #include <string>
 #include <vector>
@@ -219,6 +220,16 @@ private:
     uint64_t m_LastEditRenderGeneration = 0;
     uint64_t m_LastEditRenderAssetEpoch = 0;  // AssetManager epoch: assets that appear or reload
     bool m_LastEditRenderTimeDriven = false;  // it changes with time by itself (a shader reading the time)
+    // The picture's camera in whole buffer pixels (camera position * pixels
+    // per meter), so a moved view knows by how many pixels to move it.
+    int64_t m_LastEditRenderPixX = 0;
+    int64_t m_LastEditRenderPixY = 0;
+    // Buffer pixels of the last whole render: what m_LastEditRenderCost paid for.
+    int64_t m_LastWholeRenderPixels = 0;
+    // In play, the band of rows the next frame draws again (see DrawSceneCanvas).
+    int m_PlayBand = 0;
+    // The parts of the picture this frame draws, when it draws only parts.
+    std::vector<Deki::Rect> m_RenderAreas;
 
     // Gizmo hover state is recomputed only when the mouse moves or the
     // selection changes.

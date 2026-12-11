@@ -151,6 +151,21 @@ bool SceneView::WorldToScreen(const Deki::Vector3& p, float& x, float& y) const
     return true;
 }
 
+namespace
+{
+SceneAreaRenderer s_AreaRenderer = nullptr;
+}
+
+void SetSceneAreaRenderer(SceneAreaRenderer renderer)
+{
+    s_AreaRenderer = renderer;
+}
+
+SceneAreaRenderer GetSceneAreaRenderer()
+{
+    return s_AreaRenderer;
+}
+
 }  // namespace DekiEditor
 
 #endif  // DEKI_EDITOR

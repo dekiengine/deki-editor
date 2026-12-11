@@ -4,6 +4,22 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+- `frame_timing` returns `framesOver16ms` and `framesOver33ms`: how many
+  frames missed 60 and 30 fps while it was collecting.
+
+### Fixed
+- **Moving around the Scene View no longer stutters on a big scene.** A pan
+  or a zoom drew the whole canvas again, about 100 ms on a full-screen
+  dashboard, so the picture lagged behind the mouse and the editor hitched.
+  The picture now moves with the view and only the edges that come into
+  sight are drawn. In play, a slow picture is drawn again a band at a time,
+  so the editor and the game keep their frame rate (home-50 in a Debug
+  editor: 13 fps to about 40). Needs `deki-rendering` to draw edges; without
+  it the Scene View draws whole, as before.
+
 ## 0.50.1 - 2026-12-06
 
 ### In the packages

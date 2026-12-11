@@ -1065,7 +1065,8 @@ void RegisterAllTools(McpToolRegistry& registry, EditorApp* editor)
     registry.Register(
         { "frame_timing",
           "Where the editor's frame time goes. The first call (or reset: true) starts "
-          "counting; a later call reports, per frame: the average and longest frame, "
+          "counting; a later call reports, per frame: the average and longest frame, how many "
+          "took over 16.7 and 33 ms (framesOver16ms, framesOver33ms), "
           "the main loop's phases, and every panel and custom editor, slowest first. "
           "Times nest (a panel includes its custom editors), and the swap phase is "
           "time spent waiting for vsync, not work.",

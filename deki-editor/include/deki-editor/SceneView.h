@@ -5,9 +5,12 @@
 #include <deki-editor/EditorExport.h>
 #include <deki/Engine.h>  // Deki::ColorFormat
 #include <deki/Vector.h>
+#include <deki/providers/Rect.h>
 namespace Deki
 {
 class Object;
+class Scene;
+class ICamera;
 }
 struct ImDrawList;
 
@@ -240,5 +243,23 @@ private:
 
     PreviewLook m_PreviewLook = PreviewLook::Colour;
 };
+
+/// Draws only `areas` of a picture of `scene` seen through `camera`, in
+/// `buffer` (`width` x `height` pixels in `format`), exactly as a whole picture
+/// would draw them, and writes nothing outside them. The caller clears them
+/// first. Returns false when it cannot, and then draws nothing. With no areas
+/// it only says whether it can.
+///
+/// The Scene view uses it to move its picture with the view and draw only
+/// what the move uncovered. The rendering package sets it.
+using SceneAreaRenderer = bool (*)(Deki::Scene* scene, Deki::ICamera* camera, uint8_t* buffer, int32_t width,
+                                   int32_t height, Deki::ColorFormat format, const Deki::Rect* areas,
+                                   int32_t areaCount);
+
+/// Sets the area renderer, or clears it with null (before its package unloads).
+DEKI_EDITOR_API void SetSceneAreaRenderer(SceneAreaRenderer renderer);
+
+/// The area renderer, or null when no package set one.
+DEKI_EDITOR_API SceneAreaRenderer GetSceneAreaRenderer();
 
 }  // namespace DekiEditor

@@ -2,6 +2,7 @@
 
 #include <deki-editor/SceneView.h>
 #include <deki/Engine.h>
+#include <deki/providers/Rect.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -53,6 +54,25 @@ public:
     void RenderScene(Deki::Scene* scene, Deki::ICamera* camera, uint8_t clearR, uint8_t clearG, uint8_t clearB,
                      float displayScale = 1.0f);
 
+    /// Moves the picture for a view that moved by whole pixels: the buffer
+    /// becomes `width` x `height`, and its pixel (x, y) is the old picture's
+    /// (x + shiftX, y + shiftY). What the old picture did not cover holds
+    /// nothing yet: draw it with RenderAreas. Nothing is uploaded.
+    void MovePicture(int width, int height, int shiftX, int shiftY);
+
+    /// Draws only `areas` of the buffer, through the Scene view's area
+    /// renderer (SceneView.h), and uploads the picture as RenderScene does.
+    /// The rest of the buffer keeps what it holds. Returns false, having
+    /// uploaded nothing, when there is no area renderer or the views' format
+    /// or look changed: then RenderScene the whole picture.
+    bool RenderAreas(Deki::Scene* scene, Deki::ICamera* camera, uint8_t clearR, uint8_t clearG, uint8_t clearB,
+                     const Deki::Rect* areas, int areaCount, float displayScale = 1.0f);
+
+    /// Whether RenderAreas can draw `scene` now: there is an area renderer,
+    /// it can draw this scene in parts, and the views' format and look are
+    /// the picture's.
+    bool CanRenderAreas(Deki::Scene* scene, Deki::ICamera* camera) const;
+
     /// The EditorTexture to draw, or 0 before Initialize.
     uint32_t GetTextureId() const { return m_Textures[m_Current]; }
 
@@ -92,11 +112,15 @@ private:
     // width x height.
     void PrepareTexture(int width, int height);
 
-    // Fills the render buffer with one colour.
+    // Fills the render buffer, or a part of it, with one colour.
     void ClearBuffer(uint8_t r, uint8_t g, uint8_t b);
+    void ClearRect(const Deki::Rect& area, uint8_t r, uint8_t g, uint8_t b);
 
     uint8_t* m_RenderBuffer = nullptr;  // in m_Format
     size_t m_Capacity = 0;              // bytes allocated for it (kept across resizes)
+    // MovePicture copies the picture into this one, then the two swap.
+    uint8_t* m_SpareBuffer = nullptr;
+    size_t m_SpareCapacity = 0;
     static constexpr int kTextureRing = 3;
     uint32_t m_Textures[kTextureRing] = {};  // EditorTextures (only [0] unless streaming)
     int m_TexCapW[kTextureRing] = {};        // each one's storage size
@@ -108,7 +132,6 @@ private:
     int m_TexWidth = 0;  // picture size in the texture (== buffer unless shrunk)
     int m_TexHeight = 0;
     std::vector<uint16_t> m_Shrunk;  // screen-size copy for a zoomed-out upload (RGB565 in colour)
-    std::vector<uint32_t> m_Row;     // a buffer row as RGBA8
     // What the last render drew in and showed as (SceneView's preview).
     Deki::ColorFormat m_Format = Deki::ColorFormat::RGB565;
     SceneView::PreviewLook m_Look = SceneView::PreviewLook::Colour;

@@ -21,6 +21,10 @@ bool s_Collecting = false;
 long long s_Frames = 0;
 double s_FrameMsTotal = 0.0;
 double s_FrameMsMax = 0.0;
+// Frames longer than one and two frames of a 60 Hz screen: the ones a moving
+// view shows as a stutter.
+long long s_FramesOver60Hz = 0;
+long long s_FramesOver30Hz = 0;
 std::unordered_map<std::string, Entry> s_Entries;
 
 double MsSince(Clock::time_point start)
@@ -40,6 +44,8 @@ void Restart()
     s_Frames = 0;
     s_FrameMsTotal = 0.0;
     s_FrameMsMax = 0.0;
+    s_FramesOver60Hz = 0;
+    s_FramesOver30Hz = 0;
     s_Entries.clear();
 }
 
@@ -64,6 +70,14 @@ void EndFrame(Clock::time_point frameStart)
     ++s_Frames;
     s_FrameMsTotal += ms;
     s_FrameMsMax = std::max(s_FrameMsMax, ms);
+    if (ms > 1000.0 / 60.0)
+    {
+        ++s_FramesOver60Hz;
+    }
+    if (ms > 1000.0 / 30.0)
+    {
+        ++s_FramesOver30Hz;
+    }
 }
 
 nlohmann::json Report()
@@ -85,6 +99,8 @@ nlohmann::json Report()
              { "frames", s_Frames },
              { "frameMsAverage", avg },
              { "frameMsMax", s_FrameMsMax },
+             { "framesOver16ms", s_FramesOver60Hz },
+             { "framesOver33ms", s_FramesOver30Hz },
              { "fps", avg > 0.0 ? 1000.0 / avg : 0.0 },
              { "items", items } };
 }

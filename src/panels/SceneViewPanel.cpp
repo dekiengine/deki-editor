@@ -20,6 +20,7 @@
 #include <deki-editor/Motion.h>
 #include <chrono>
 #include "../core/Units.h"
+#include "../services/FrameTiming.h"
 #include "InspectorPanel.h"
 #include <deki-editor/CommandHistory.h>
 #include "core/Commands.h"
@@ -1096,6 +1097,7 @@ void SceneViewPanel::DrawSceneCanvas()
     const bool playing = m_App->IsPlaying();
     if (!playing)
     {
+        FrameTiming::Scope timing("Scene view: load assets");
         m_EditModeLifecycle->ProcessInternalAwake(scene);
     }
 
@@ -1156,6 +1158,9 @@ void SceneViewPanel::DrawSceneCanvas()
     const float invSnap = 1.0f / snap;
     const float camRenderX = std::floor(camWorldX * snap) * invSnap;
     const float camRenderY = std::floor(camWorldY * snap) * invSnap;
+    // The same position in whole buffer pixels.
+    const int64_t camPixX = static_cast<int64_t>(std::floor(camWorldX * snap));
+    const int64_t camPixY = static_cast<int64_t>(std::floor(camWorldY * snap));
 
     m_EditorCameraObject->SetWorldPosition(camRenderX, camRenderY);
     // The buffer renders at the project's own scale; the wheel zoom is applied
@@ -1180,7 +1185,7 @@ void SceneViewPanel::DrawSceneCanvas()
     // baked in the background, a re-imported texture), which moves the
     // AssetManager epoch.
     const uint64_t assetEpoch = Deki::AssetManager::Get()->GetEpoch();
-    const bool contentChanged =
+    const bool sceneEdited =
         !m_EditRenderHasRendered || m_EditModeRenderer->PreviewChanged() || m_LastEditRenderedScene != scene ||
         m_LastEditRenderClearR != clearR || m_LastEditRenderClearG != clearG || m_LastEditRenderClearB != clearB ||
         m_LastEditRenderGeneration != curGen || m_LastEditRenderAssetEpoch != assetEpoch || m_IsDragging ||
@@ -1189,32 +1194,127 @@ void SceneViewPanel::DrawSceneCanvas()
         // command, so the generation stays put; re-render while one is
         // active to keep the buffer in step with the gizmos.
         || InspectorPanel::IsAnyLiveEditing()
-        // The running game moves objects every tick without touching the
-        // generation counter.
-        || playing
         // A shader that reads the time moves the picture by itself.
         || m_LastEditRenderTimeDriven;
+    // The running game moves objects every tick without touching the
+    // generation counter.
+    const bool contentChanged = sceneEdited || playing;
     const bool bufferResized = !m_EditModeRenderer->IsInitialized() || m_EditModeRenderer->GetWidth() != renderWidth ||
                                m_EditModeRenderer->GetHeight() != renderHeight;
     const bool viewChanged = bufferResized || m_LastEditRenderCamX != camRenderX || m_LastEditRenderCamY != camRenderY;
 
-    // While the view moves (wheel zoom easing, or a pan) the last render,
-    // moved and scaled by the GPU, stands in for the new view. The software
-    // render refreshes once four times its own cost has passed. At 1:1 a
-    // render takes a couple of milliseconds, so that is every frame; zoomed
-    // far out the view still moves at full frame rate and the picture
-    // catches up a few times a second. Edges that come into view show the
-    // background until then. The exact render runs as soon as the view stops.
-    // Only a view change waits: a change in the scene always renders.
+    // A view that moved keeps the picture: its pixels move by whole buffer
+    // pixels (the camera and the scale stay on the pixel grid), and only what
+    // the move uncovered is drawn, through the area renderer, exactly as a
+    // whole render draws it there. A pan draws a thin edge a frame instead of
+    // the whole canvas, and zooming out a thin ring.
+    //
+    // In play the game changes the picture every frame. Drawn whole, it costs
+    // the editor and the game their frame rate, so a picture that costs more
+    // than a few milliseconds is drawn again a band of rows at a time, the
+    // next band each frame: every part is at most a few frames old.
+    const bool picturePartsUsable = !sceneEdited && m_EditRenderHasRendered && m_EditModeRenderer->IsInitialized() &&
+                                    m_LastEditRenderedScene == scene &&
+                                    m_EditModeRenderer->CanRenderAreas(scene, m_EditorCamera);
+    m_RenderAreas.clear();
+    int moveX = 0, moveY = 0;
+    bool movePicture = false;
+    if (picturePartsUsable && viewChanged)
+    {
+        // Where each picture's top-left lies, in buffer pixels from the world
+        // origin (x right, y down): new pixel (x, y) is old (x + moveX, y + moveY).
+        const int oldW = m_EditModeRenderer->GetWidth();
+        const int oldH = m_EditModeRenderer->GetHeight();
+        const int64_t shiftX = (camPixX - renderWidth / 2) - (m_LastEditRenderPixX - oldW / 2);
+        const int64_t shiftY = (m_LastEditRenderPixY + oldH / 2) - (camPixY + renderHeight / 2);
+        const int64_t keepLeft = std::max<int64_t>(0, -shiftX);
+        const int64_t keepRight = std::min<int64_t>(renderWidth, oldW - shiftX);
+        const int64_t keepTop = std::max<int64_t>(0, -shiftY);
+        const int64_t keepBottom = std::min<int64_t>(renderHeight, oldH - shiftY);
+        const int64_t total = static_cast<int64_t>(renderWidth) * renderHeight;
+        const int64_t kept = (keepLeft < keepRight && keepTop < keepBottom)
+                                 ? (keepRight - keepLeft) * (keepBottom - keepTop)
+                                 : 0;
+        // A jump that uncovers most of the view is drawn whole.
+        if (kept * 2 >= total)
+        {
+            movePicture = true;
+            moveX = static_cast<int>(shiftX);
+            moveY = static_cast<int>(shiftY);
+            const int l = static_cast<int>(keepLeft), r = static_cast<int>(keepRight);
+            const int t = static_cast<int>(keepTop), b = static_cast<int>(keepBottom);
+            m_RenderAreas.push_back(Deki::Rect{ 0, 0, renderWidth, t });
+            m_RenderAreas.push_back(Deki::Rect{ 0, b, renderWidth, renderHeight });
+            m_RenderAreas.push_back(Deki::Rect{ 0, t, l, b });
+            m_RenderAreas.push_back(Deki::Rect{ r, t, renderWidth, b });
+        }
+    }
+    // The bands in play: as many as keep each under the budget, from what
+    // the last whole picture cost for its pixels.
+    bool drawBand = false;
+    if (picturePartsUsable && playing && (movePicture || !viewChanged) && m_LastWholeRenderPixels > 0)
+    {
+        constexpr double kBandBudget = 0.004;
+        constexpr int kMaxBands = 12;
+        const double wholeCost = m_LastEditRenderCost * static_cast<double>(renderWidth) * renderHeight /
+                                 static_cast<double>(m_LastWholeRenderPixels);
+        const int bands = std::clamp(static_cast<int>(std::ceil(wholeCost / kBandBudget)), 1, kMaxBands);
+        if (bands > 1)
+        {
+            drawBand = true;
+            m_PlayBand %= bands;
+            const int top = static_cast<int>(static_cast<int64_t>(renderHeight) * m_PlayBand / bands);
+            const int bottom = static_cast<int>(static_cast<int64_t>(renderHeight) * (m_PlayBand + 1) / bands);
+            m_RenderAreas.push_back(Deki::Rect{ 0, top, renderWidth, bottom });
+            m_PlayBand = (m_PlayBand + 1) % bands;
+        }
+    }
+
+    // While the view moves (wheel zoom easing, or a pan) and the picture
+    // cannot be moved, the last render, moved and scaled by the GPU, stands
+    // in for the new view. The software render refreshes once four times its
+    // own cost has passed. Edges that come into view show the background
+    // until then. The exact render runs as soon as the view stops. Only a
+    // view change waits: a change in the scene always renders.
     const bool viewMoving = m_Zoom != m_ZoomTarget || m_IsPanning;
     const double now = ImGui::GetTime();
     const bool refreshDue = (now - m_LastEditRenderTime) >= 4.0 * m_LastEditRenderCost;
     const bool viewWaits =
         viewChanged && !contentChanged && viewMoving && !refreshDue && m_EditModeRenderer->IsInitialized();
 
-    if ((contentChanged || viewChanged) && !viewWaits)
+    bool drewParts = false;
+    const bool drawParts = (movePicture && !playing) || drawBand;
+    if (drawParts)
     {
-        if (bufferResized)
+        FrameTiming::Scope timing("Scene view: render parts");
+        if (movePicture)
+        {
+            m_EditModeRenderer->MovePicture(renderWidth, renderHeight, moveX, moveY);
+        }
+        // Drops what other views rendered.
+        Deki::Time::TakeTimeDrivenFrame();
+        drewParts = m_EditModeRenderer->RenderAreas(scene, m_EditorCamera, clearR, clearG, clearB,
+                                                    m_RenderAreas.data(), static_cast<int>(m_RenderAreas.size()),
+                                                    effectiveZoom);
+        if (drewParts)
+        {
+            m_LastEditRenderTimeDriven = Deki::Time::TakeTimeDrivenFrame();
+            m_LastEditRenderZoom = effectiveZoom;
+            m_LastEditRenderCamX = camRenderX;
+            m_LastEditRenderCamY = camRenderY;
+            m_LastEditRenderPixX = camPixX;
+            m_LastEditRenderPixY = camPixY;
+            m_LastEditRenderWidth = renderWidth;
+            m_LastEditRenderHeight = renderHeight;
+        }
+    }
+
+    // Drawn whole as well when parts were meant to be drawn and were not: a
+    // moved picture holds nothing where the move uncovered it.
+    if (!drewParts && (contentChanged || viewChanged) && (!viewWaits || drawParts))
+    {
+        if (m_EditModeRenderer->GetWidth() != renderWidth || m_EditModeRenderer->GetHeight() != renderHeight ||
+            !m_EditModeRenderer->IsInitialized())
         {
             m_EditModeRenderer->Initialize(renderWidth, renderHeight);
         }
@@ -1222,15 +1322,19 @@ void SceneViewPanel::DrawSceneCanvas()
         // Zoomed out, the renderer uploads a screen-size copy (same pixels);
         // see EditModeRenderer::RenderScene.
         Deki::Time::TakeTimeDrivenFrame();  // what other views rendered
+        FrameTiming::Scope timing("Scene view: render");
         m_EditModeRenderer->RenderScene(scene, m_EditorCamera, clearR, clearG, clearB, effectiveZoom);
         m_LastEditRenderTimeDriven = Deki::Time::TakeTimeDrivenFrame();
         m_LastEditRenderCost = std::chrono::duration<double>(std::chrono::steady_clock::now() - renderStart).count();
+        m_LastWholeRenderPixels = static_cast<int64_t>(renderWidth) * renderHeight;
         m_LastEditRenderTime = now;
         m_LastEditRenderZoom = effectiveZoom;
         m_EditRenderHasRendered = true;
         m_LastEditRenderedScene = scene;
         m_LastEditRenderCamX = camRenderX;
         m_LastEditRenderCamY = camRenderY;
+        m_LastEditRenderPixX = camPixX;
+        m_LastEditRenderPixY = camPixY;
         m_LastEditRenderWidth = renderWidth;
         m_LastEditRenderHeight = renderHeight;
         m_LastEditRenderClearR = clearR;
@@ -1270,6 +1374,7 @@ void SceneViewPanel::DrawSceneCanvas()
 
     if (m_Toolbar->ShowOutlines())
     {
+        FrameTiming::Scope timing("Scene view: outlines");
         m_Gizmos->DrawComponentOutlines(drawList, scene, m_EditorCamera, renderWidth, renderHeight,
                                         bufferCanvasTopLeft);
     }
@@ -1298,6 +1403,7 @@ void SceneViewPanel::DrawSceneCanvas()
     DekiEditor::SceneView::Get().Leave3D();
     if (m_Toolbar->ShowGizmos() && scene && m_EditorCamera)
     {
+        FrameTiming::Scope timing("Scene view: gizmos");
         auto& editorRegistry = DekiEditor::CustomEditorRegistry::Instance();
         auto& compRegistry = Deki::ComponentRegistry::Instance();
         auto& view = DekiEditor::SceneView::Get();
@@ -1418,6 +1524,7 @@ void SceneViewPanel::DrawSceneCanvas()
 
     if (m_Toolbar->ShowGrid() && m_Toolbar->GetGridSize() > 0)
     {
+        FrameTiming::Scope timing("Scene view: grid");
         const float canvasLeft = m_CanvasTopLeft.x;
         const float canvasTop = m_CanvasTopLeft.y;
         const float canvasRight = m_CanvasTopLeft.x + m_CanvasSize.x;

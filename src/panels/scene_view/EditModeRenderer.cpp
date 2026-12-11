@@ -1,5 +1,6 @@
 #include "EditModeRenderer.h"
 #include "PreviewLook.h"
+#include "../../services/FrameTiming.h"
 #include <deki/Scene.h>
 #include <deki/Object.h>
 #include <deki/ICamera.h>
@@ -72,6 +73,44 @@ void RowToRgba(Deki::ColorFormat format, const uint8_t* src, uint32_t* dst, int 
             break;
     }
 }
+
+// The pixels of a buffer row in `format` at columns cols[0..count) to RGBA8
+// bytes, opaque, as RowToRgba converts them.
+void GatherToRgba(Deki::ColorFormat format, const uint8_t* src, const int* cols, uint32_t* dst, int count)
+{
+    const uint32_t* from565 = Rgb565ToRgba();
+    switch (format)
+    {
+        case Deki::ColorFormat::RGB565:
+            for (int i = 0; i < count; ++i)
+            {
+                const uint8_t* p = src + static_cast<size_t>(cols[i]) * 2;
+                dst[i] = from565[p[0] | (p[1] << 8)];
+            }
+            break;
+        case Deki::ColorFormat::RGB565A8:
+            for (int i = 0; i < count; ++i)
+            {
+                const uint8_t* p = src + static_cast<size_t>(cols[i]) * 3;
+                dst[i] = from565[p[0] | (p[1] << 8)];
+            }
+            break;
+        case Deki::ColorFormat::RGB888:
+            for (int i = 0; i < count; ++i)
+            {
+                const uint8_t* p = src + static_cast<size_t>(cols[i]) * 3;
+                dst[i] = p[0] | (p[1] << 8) | (p[2] << 16) | 0xFF000000u;
+            }
+            break;
+        case Deki::ColorFormat::ARGB8888:
+            for (int i = 0; i < count; ++i)
+            {
+                const uint8_t* p = src + static_cast<size_t>(cols[i]) * 4;
+                dst[i] = p[2] | (p[1] << 8) | (p[0] << 16) | 0xFF000000u;
+            }
+            break;
+    }
+}
 }  // namespace
 
 bool EditModeRenderer::PreviewChanged() const
@@ -113,6 +152,81 @@ bool EditModeRenderer::Initialize(int width, int height)
     // buffer's, or a smaller screen-size copy when zoomed out).
     m_Initialized = true;
 
+    return true;
+}
+
+void EditModeRenderer::MovePicture(int width, int height, int shiftX, int shiftY)
+{
+    if (!m_Initialized || width <= 0 || height <= 0)
+    {
+        return;
+    }
+
+    FrameTiming::Scope timing("Scene view: move picture");
+    // Into the spare buffer, which then takes the picture's place. Its memory
+    // is kept the way Initialize keeps the picture's.
+    const size_t need = static_cast<size_t>(width) * height * 4;
+    if (need > m_SpareCapacity || need < m_SpareCapacity / 8)
+    {
+        delete[] m_SpareBuffer;
+        m_SpareCapacity = need + need / 4;
+        m_SpareBuffer = new uint8_t[m_SpareCapacity];
+    }
+
+    // The part of the new picture the old one covers: new (x, y) is old
+    // (x + shiftX, y + shiftY).
+    const int left = std::max(0, -shiftX);
+    const int right = std::min(width, m_Width - shiftX);
+    const int top = std::max(0, -shiftY);
+    const int bottom = std::min(height, m_Height - shiftY);
+    if (left < right && top < bottom)
+    {
+        const size_t bpp = Deki::FrameBufferBytes(m_Format, 1, 1);
+        const size_t rowBytes = static_cast<size_t>(right - left) * bpp;
+        for (int y = top; y < bottom; ++y)
+        {
+            const uint8_t* from =
+                m_RenderBuffer + (static_cast<size_t>(y + shiftY) * m_Width + static_cast<size_t>(left + shiftX)) * bpp;
+            uint8_t* to = m_SpareBuffer + (static_cast<size_t>(y) * width + static_cast<size_t>(left)) * bpp;
+            std::memcpy(to, from, rowBytes);
+        }
+    }
+
+    std::swap(m_RenderBuffer, m_SpareBuffer);
+    std::swap(m_Capacity, m_SpareCapacity);
+    m_Width = width;
+    m_Height = height;
+}
+
+bool EditModeRenderer::CanRenderAreas(Deki::Scene* scene, Deki::ICamera* camera) const
+{
+    SceneAreaRenderer renderer = GetSceneAreaRenderer();
+    // With no areas the renderer only says whether it can.
+    return m_Initialized && scene && camera && renderer && !PreviewChanged() &&
+           renderer(scene, camera, m_RenderBuffer, m_Width, m_Height, m_Format, nullptr, 0);
+}
+
+bool EditModeRenderer::RenderAreas(Deki::Scene* scene, Deki::ICamera* camera, uint8_t clearR, uint8_t clearG,
+                                   uint8_t clearB, const Deki::Rect* areas, int areaCount, float displayScale)
+{
+    SceneAreaRenderer renderer = GetSceneAreaRenderer();
+    if (!m_Initialized || !scene || !camera || !renderer || PreviewChanged())
+    {
+        return false;
+    }
+    for (int i = 0; i < areaCount; ++i)
+    {
+        ClearRect(areas[i], clearR, clearG, clearB);
+    }
+    {
+        FrameTiming::Scope timing("Scene view: draw parts");
+        if (!renderer(scene, camera, m_RenderBuffer, m_Width, m_Height, m_Format, areas, areaCount))
+        {
+            return false;
+        }
+    }
+    FrameTiming::Scope timing("Scene view: upload");
+    PresentToGPU(displayScale);
     return true;
 }
 
@@ -176,6 +290,9 @@ void EditModeRenderer::Shutdown()
     delete[] m_RenderBuffer;
     m_RenderBuffer = nullptr;
     m_Capacity = 0;
+    delete[] m_SpareBuffer;
+    m_SpareBuffer = nullptr;
+    m_SpareCapacity = 0;
 
     m_Width = 0;
     m_Height = 0;
@@ -202,40 +319,62 @@ bool EditModeRenderer::Resize(int width, int height)
 
 void EditModeRenderer::ClearBuffer(uint8_t r, uint8_t g, uint8_t b)
 {
+    ClearRect(Deki::Rect{ 0, 0, m_Width, m_Height }, r, g, b);
+}
+
+void EditModeRenderer::ClearRect(const Deki::Rect& area, uint8_t r, uint8_t g, uint8_t b)
+{
     if (!m_RenderBuffer)
     {
         return;
     }
+    const int left = std::max(0, area.left);
+    const int top = std::max(0, area.top);
+    const int right = std::min(m_Width, area.right);
+    const int bottom = std::min(m_Height, area.bottom);
+    if (left >= right || top >= bottom)
+    {
+        return;
+    }
 
-    const size_t pixelCount = static_cast<size_t>(m_Width) * m_Height;
+    // One pixel in the buffer's format.
     const uint16_t rgb565 = static_cast<uint16_t>(((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3));
     const size_t bpp = Deki::FrameBufferBytes(m_Format, 1, 1);
-    for (size_t i = 0; i < pixelCount; i++)
+    uint8_t pixel[4] = {};
+    switch (m_Format)
     {
-        uint8_t* p = m_RenderBuffer + i * bpp;
-        switch (m_Format)
-        {
-            case Deki::ColorFormat::RGB565:
-                p[0] = static_cast<uint8_t>(rgb565);
-                p[1] = static_cast<uint8_t>(rgb565 >> 8);
-                break;
-            case Deki::ColorFormat::RGB565A8:
-                p[0] = static_cast<uint8_t>(rgb565);
-                p[1] = static_cast<uint8_t>(rgb565 >> 8);
-                p[2] = 255;
-                break;
-            case Deki::ColorFormat::RGB888:
-                p[0] = r;
-                p[1] = g;
-                p[2] = b;
-                break;
-            case Deki::ColorFormat::ARGB8888:
-                p[0] = b;
-                p[1] = g;
-                p[2] = r;
-                p[3] = 255;
-                break;
-        }
+        case Deki::ColorFormat::RGB565:
+            pixel[0] = static_cast<uint8_t>(rgb565);
+            pixel[1] = static_cast<uint8_t>(rgb565 >> 8);
+            break;
+        case Deki::ColorFormat::RGB565A8:
+            pixel[0] = static_cast<uint8_t>(rgb565);
+            pixel[1] = static_cast<uint8_t>(rgb565 >> 8);
+            pixel[2] = 255;
+            break;
+        case Deki::ColorFormat::RGB888:
+            pixel[0] = r;
+            pixel[1] = g;
+            pixel[2] = b;
+            break;
+        case Deki::ColorFormat::ARGB8888:
+            pixel[0] = b;
+            pixel[1] = g;
+            pixel[2] = r;
+            pixel[3] = 255;
+            break;
+    }
+
+    // The first row pixel by pixel, the others copied from it.
+    const size_t rowBytes = static_cast<size_t>(right - left) * bpp;
+    uint8_t* first = m_RenderBuffer + (static_cast<size_t>(top) * m_Width + left) * bpp;
+    for (size_t i = 0; i < rowBytes; i += bpp)
+    {
+        std::memcpy(first + i, pixel, bpp);
+    }
+    for (int y = top + 1; y < bottom; ++y)
+    {
+        std::memcpy(m_RenderBuffer + (static_cast<size_t>(y) * m_Width + left) * bpp, first, rowBytes);
     }
 }
 
@@ -290,7 +429,6 @@ void EditModeRenderer::PresentToGPU(float displayScale)
         const int sendH = m_Streaming ? upH + 1 : upH;
         const size_t bpp = Deki::FrameBufferBytes(m_Format, 1, 1);
         m_Rgba.resize(static_cast<size_t>(sendW) * sendH);
-        m_Row.resize(m_Width);
         uint32_t* dst = m_Rgba.data();
         for (int j = 0; j < upH; ++j)
         {
@@ -298,11 +436,8 @@ void EditModeRenderer::PresentToGPU(float displayScale)
             uint32_t* out = dst + static_cast<size_t>(j) * sendW;
             if (shrink)
             {
-                RowToRgba(m_Format, row, m_Row.data(), m_Width);
-                for (int i = 0; i < upW; ++i)
-                {
-                    out[i] = m_Row[m_ShrinkCols[i]];
-                }
+                // Only the pixels the screen samples.
+                GatherToRgba(m_Format, row, m_ShrinkCols.data(), out, upW);
             }
             else
             {
@@ -355,15 +490,20 @@ void EditModeRenderer::RenderScene(Deki::Scene* scene, Deki::ICamera* camera, ui
     // In the previewed screen's format, so the views show what it can.
     m_Format = SceneView::Get().GetPreviewFormat();
     m_Look = SceneView::Get().GetPreviewLook();
-    ClearBuffer(clearR, clearG, clearB);
+    {
+        FrameTiming::Scope timing("Scene view: clear");
+        ClearBuffer(clearR, clearG, clearB);
+    }
 
     // The same render path as play mode.
     auto* rs = Deki::Engine::GetInstance().GetRenderSystem();
     if (rs)
     {
+        FrameTiming::Scope timing("Scene view: draw scene");
         rs->RenderToBuffer(scene, camera, m_RenderBuffer, m_Width, m_Height, m_Format);
     }
 
+    FrameTiming::Scope timing("Scene view: upload");
     PresentToGPU(displayScale);
 }
 
