@@ -97,6 +97,14 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   too; it looked for one in the project's own folder, which is not there.
 - A project's generated `PluginExports.cpp` no longer has comments after
   code on the same line.
+- **A field removed from a base class no longer breaks the packages that
+  build on it.** A package's reflection was only generated again when its own
+  headers changed, so taking a field out of a component in another package
+  left the old generated code naming it, and the build failed with
+  `has no member named`. The generator's compiler now lists every header it
+  read, and a change to any of them generates the reflection again.
+- The new-project scene no longer writes `pixelSnap` on its sprites: Pixel
+  Snap moved to the camera (deki-rendering).
 
 ## 0.50.1 - 2026-12-06
 

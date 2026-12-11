@@ -673,6 +673,9 @@ enable_language(C)
 deki_add_package_tests(deki-json TARGET DekiJsonTests
                        SOURCES DekiJson.cpp third_party/cJSON/cJSON.c)
 
+deki_add_package_tests(deki-pathfinding TARGET DekiPathfindingTests
+                       SOURCES DekiPathfinding.cpp)
+
 # The NMEA driver reads its UART through deki-uart's factory, which the tests
 # point at a fake; DekiUART.cpp is that factory.
 deki_add_package_tests(deki-gps TARGET DekiGPSTests
@@ -699,7 +702,7 @@ deki_add_package_tests(deki-http TARGET DekiHttpTests
 # library but not ESP-IDF, and F:/ read out of the game's file image.
 deki_add_package_tests(deki-esp32-integration TARGET DekiESP32IntegrationTests NEEDS_EDITOR
                        SOURCES editor/ESPIDFBuilder.cpp editor/ESPIDFToolchain.cpp editor/ESPIDFInstaller.cpp
-                               ESP32FileSystem.cpp)
+                               ESP32FileSystem.cpp ESP32ProjectSettings.cpp)
 
 # The ELF reader that checks a Tactility device app's imports before it goes
 # to a device.

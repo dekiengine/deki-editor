@@ -248,8 +248,7 @@ bool WriteStarterScene(const std::string& projectPath, const std::string& fontSo
                                                                            { "stop4Position", 1.0 },
                                                                            { "ditherMode", "Ordered8x8" },
                                                                            { "ditherScale", 1 },
-                                                                           { "sortingOrder", 0 },
-                                                                           { "pixelSnap", true } }) }),
+                                                                           { "sortingOrder", 0 } }) }),
                               json::array()));
 
     if (!fontSourceGuid.empty())
@@ -269,8 +268,7 @@ bool WriteStarterScene(const std::string& projectPath, const std::string& fontSo
                                              { "verticalAlign", "Middle" },
                                              { "width", 20.0 },
                                              { "height", 2.0 },
-                                             { "sortingOrder", 1 },
-                                             { "pixelSnap", true } }) }),
+                                             { "sortingOrder", 1 } }) }),
             json::array()));
     }
 
