@@ -52,6 +52,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+- **A project with audio builds from the downloaded editor.** The Windows,
+  Linux and macOS downloads carried only stb's headers, but the Audio
+  package includes `stb_vorbis.c`, so the Deki Demo, and any project with
+  `deki-audio`, failed its first build with "stb_vorbis.c: No such file or
+  directory". The downloads carry it now.
 - **Device screenshots arrive whole over a CH340 bridge.** At 921600 baud
   the CH340 drops a few characters of every big frame, so a 1024x600 board
   such as the CrowPanel Advanced 9" failed with "CRC mismatch" each time.

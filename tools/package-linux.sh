@@ -80,7 +80,9 @@ mkdir -p "$SDK/_deps/imgui-src" "$SDK/_deps/freetype-src" "$SDK/_deps/stb-src" "
       -exec cp -a {} "$SDK/_deps/imgui-src/" \; )
 cp -a "$DEPS_DIR/freetype-src/include" "$SDK/_deps/freetype-src/include"
 cp -a "$DEPS_DIR/freetype-src/LICENSE.TXT" "$SDK/_deps/freetype-src/" 2>/dev/null || true
-cp -a "$DEPS_DIR"/stb-src/*.h "$DEPS_DIR/stb-src/LICENSE" "$SDK/_deps/stb-src/"
+# The headers, and stb_vorbis.c, which ships as a .c that packages include
+# (deki-audio's OggDecode.cpp): without it a project with audio did not build.
+cp -a "$DEPS_DIR"/stb-src/*.h "$DEPS_DIR"/stb-src/*.c "$DEPS_DIR/stb-src/LICENSE" "$SDK/_deps/stb-src/"
 # SDL3 is built from source here: its headers from the source tree, its static
 # library from build/lib below.
 cp -a "$DEPS_DIR/sdl3-src/include" "$SDK/_deps/sdl3-src/include"

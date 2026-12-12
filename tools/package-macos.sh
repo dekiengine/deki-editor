@@ -50,7 +50,9 @@ mkdir -p "$SDK/_deps/imgui-src" "$SDK/_deps/freetype-src" "$SDK/_deps/stb-src" "
 ( cd "$DEPS_DIR/imgui-src" && find . -mindepth 1 -maxdepth 1 ! -name examples ! -name docs ! -name .git \
       -exec cp -a {} "$SDK/_deps/imgui-src/" \; )
 cp -a "$DEPS_DIR/freetype-src/include" "$SDK/_deps/freetype-src/include"
-cp -a "$DEPS_DIR"/stb-src/*.h "$DEPS_DIR/stb-src/LICENSE" "$SDK/_deps/stb-src/"
+# The headers, and stb_vorbis.c, which ships as a .c that packages include
+# (deki-audio's OggDecode.cpp): without it a project with audio did not build.
+cp -a "$DEPS_DIR"/stb-src/*.h "$DEPS_DIR"/stb-src/*.c "$DEPS_DIR/stb-src/LICENSE" "$SDK/_deps/stb-src/"
 # SDL3 as its clang build installed it: the headers for package builds, and the
 # whole install for a game built as a program (its CMake package).
 cp -a "$DEPS_DIR/sdl3-clang/include" "$SDK/_deps/sdl3-src/include"

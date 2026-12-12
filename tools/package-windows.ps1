@@ -197,7 +197,9 @@ Copy-Tree "$depsDir\imgui-src" "$sdkDeps\imgui-src" -Exclude @('examples','docs'
 Copy-Tree "$depsDir\freetype-src\include" "$sdkDeps\freetype-src\include"
 Copy-Item "$depsDir\freetype-src\LICENSE.TXT" "$sdkDeps\freetype-src\" -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force -Path "$sdkDeps\stb-src" | Out-Null
-Get-ChildItem "$depsDir\stb-src" -File | Where-Object { $_.Extension -eq '.h' -or $_.Name -eq 'LICENSE' } |
+# The headers, and stb_vorbis.c, which ships as a .c that packages include
+# (deki-audio's OggDecode.cpp): without it a project with audio did not build.
+Get-ChildItem "$depsDir\stb-src" -File | Where-Object { $_.Extension -in '.h', '.c' -or $_.Name -eq 'LICENSE' } |
     ForEach-Object { Copy-Item $_.FullName "$sdkDeps\stb-src\" -Force }
 # SDL3's prebuilt archive prefix, at the path the generated project CMake globs
 # for (sdl3-src\x86_64-w64-mingw32).
