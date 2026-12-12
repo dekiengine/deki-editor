@@ -619,6 +619,9 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/MemoryReport.cpp
     # ProblemReportTests: the zip a user sends with a problem, and what goes in it.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProblemReport.cpp
+    # BuildRecoveryTests: how a project build recovers from a build folder
+    # that no longer fits.
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/services/hot_reload/BuildRecovery.cpp
     # TransformWidthTests: the width a project compiles, from the tags its
     # packages and deki.json declare.
     # The stripper: what a device build leaves out, from the descriptors, the
@@ -757,6 +760,7 @@ set(EDITOR_SOURCES
     src/services/AssetPacker.h
     src/services/HotReloadService.cpp
     src/services/hot_reload/BuildOutputParser.cpp
+    src/services/hot_reload/BuildRecovery.h
     src/services/hot_reload/CMakeCacheRepair.cpp
     src/services/ScriptTemplate.cpp
     src/services/AssetImportDrop.cpp

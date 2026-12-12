@@ -7,6 +7,7 @@
 #include "hot_reload/SourceChangeDetector.h"
 #include "hot_reload/BuildOutputParser.h"
 #include <deki-editor/build/BuilderRegistry.h>
+#include "hot_reload/BuildRecovery.h"
 #include "hot_reload/CMakeCacheRepair.h"
 #include "hot_reload/PluginPromotion.h"
 #include <deki-editor/CMakeCacheReader.h>
@@ -218,6 +219,10 @@ struct HotReloadService::ActiveBuild
     bool failed = false;
     bool cancelled = false;
     bool configureRetried = false;
+    // A compile step that found the build folder unusable is retried once,
+    // after a configure (BuildRecovery.h).
+    bool compileRetried = false;
+    std::string configureCommand;
     bool coldBuild = false;
     std::filesystem::path buildPath;
     std::filesystem::path stampPath;  // written after a successful configure
@@ -1153,6 +1158,125 @@ bool HotReloadService::DetectSourceChanges(const std::string& projectPath)
     return true;  // bin/ exists but holds no binaries: still never built
 }
 
+std::string HotReloadService::ConfigureCommand(const std::string& projectPath, const std::filesystem::path& buildPath)
+{
+    namespace fs = std::filesystem;
+
+#ifdef _WIN32
+    // The plugin must be built with the same ABI as the editor (it passes std::
+    // types across the DLL boundary), so the toolchain follows from how this
+    // binary was compiled rather than being chosen. Find it before anything
+    // else touches the build directory.
+    //
+    // Windows only: elsewhere the compiler is the one built into the editor
+    // (ProjectCxxCompiler(), used by the configure below), and Prerequisites
+    // already reports when it is missing. A PATH search here would refuse to
+    // build on a packaged Linux install, which ships its own toolchain and
+    // needs nothing in /usr/bin.
+    const PluginToolchainInfo& toolchain = PluginToolchain::Get();
+    if (!toolchain.valid)
+    {
+        DEKI_LOG_ERROR("HotReloadService: no usable plugin toolchain: %s", toolchain.error.c_str());
+        if (m_Console)
+        {
+            m_Console->LogError((toolchain.error + " " + PluginToolchain::InstallHint()).c_str());
+        }
+        return {};
+    }
+
+    // Only the MSVC ABI needs the vcvars environment (CRT + Windows SDK paths).
+    // A GNU toolchain carries its own sysroot, so requiring it there would fail
+    // the build on a machine that has no Visual Studio at all.
+    if (toolchain.needsMsvcEnv && !MsvcEnvironment::Get().IsAvailable())
+    {
+        DEKI_LOG_ERROR("HotReloadService: MSVC environment unavailable: %s",
+                       MsvcEnvironment::Get().GetStatus().c_str());
+        if (m_Console)
+        {
+            m_Console->LogError(("MSVC toolchain unavailable - " + MsvcEnvironment::Get().GetStatus()).c_str());
+        }
+        return {};
+    }
+#endif
+
+    // Find the bundled Ninja that CMake copies next to DekiEditor.exe. No
+    // fallback to MSBuild: its configure and no-op build would dominate
+    // hot-reload time, so a missing ninja.exe is a broken install and fails.
+    std::string editorDir = EditorPaths::GetExecutableDir();
+#ifdef _WIN32
+    fs::path ninjaPath = fs::path(editorDir) / "ninja.exe";
+    if (!fs::exists(ninjaPath))
+    {
+        // Only Windows ships Ninja next to the editor. Elsewhere it comes from a
+        // package manager, so fall back to PATH before declaring the install broken.
+        std::string onPath = PluginToolchain::FindOnPath("ninja");
+        if (onPath.empty())
+        {
+            DEKI_LOG_ERROR("HotReloadService: ninja not found at %s or on PATH", ninjaPath.string().c_str());
+            if (m_Console)
+            {
+                m_Console->LogError("ninja not found - install it or reinstall the editor.");
+            }
+            return {};
+        }
+        ninjaPath = onPath;
+    }
+    std::string ninjaCMakePath = ninjaPath.string();
+    std::replace(ninjaCMakePath.begin(), ninjaCMakePath.end(), '\\', '/');
+#else
+    // Linux/macOS: the CMake bundling block is if(WIN32), and ninja is a normal
+    // distro package here. Use the bundled toolchain's first, then a copy
+    // beside the executable, then PATH.
+    std::string ninjaCMakePath = ResolveTool("ninja");
+    if (ninjaCMakePath == "ninja")
+    {
+        fs::path bundled = fs::path(editorDir) / "ninja";
+        std::error_code ec;
+        if (fs::exists(bundled, ec))
+        {
+            ninjaCMakePath = bundled.string();
+        }
+    }
+#endif
+
+#ifdef NDEBUG
+    const char* buildType = "Release";
+#else
+    const char* buildType = "Debug";
+#endif
+#ifdef _WIN32
+    // Absolute compiler paths: for the MSVC ABI the vcvars environment
+    // given to cmake replaces PATH (with no LLVM bin in it), and for MinGW
+    // the editor is usually started from Explorer with no toolchain on PATH.
+    //
+    // PluginToolchain picks the compiler: clang-cl first (MSVC-compatible
+    // driver and ABI, and CMake keeps `MSVC` TRUE for it, so the generated
+    // if(MSVC) blocks still apply), then cl.exe, and it also supports a
+    // MinGW editor build on a machine without LLVM.
+    return std::string("cmake -G Ninja") + " -DCMAKE_MAKE_PROGRAM=\"" + ninjaCMakePath + "\"" +
+           " -DCMAKE_BUILD_TYPE=" + buildType + " -DCMAKE_C_COMPILER=\"" + toolchain.cCompiler + "\"" +
+           " -DCMAKE_CXX_COMPILER=\"" + toolchain.cxxCompiler + "\"" + EditorSettings::GetCMakeLocationArgs() +
+           " -B \"" + buildPath.string() + "\"" + " -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
+#else
+    // Linux/macOS: use exactly the compiler this editor was built with
+    // (recorded at build time, see CMakeLists.txt). Packages and the plugin
+    // are loaded into this process and pass std::string, std::vector and
+    // the ImGui context across that boundary, so a different standard
+    // library corrupts memory silently. CMake's default usually picks the
+    // same one, but not always on a machine with several compilers.
+    //
+    // The same compiler also runs the reflection codegen, so one GCC 16+
+    // covers both roles instead of the project needing a system compiler
+    // plus a separate g++-16.
+    const std::string cxx = ProjectCxxCompiler();
+    return std::string("\"") + ResolveTool("cmake") + "\" -G Ninja" + " -DCMAKE_MAKE_PROGRAM=\"" + ninjaCMakePath +
+           "\"" + " -DCMAKE_BUILD_TYPE=" + buildType + " -DCMAKE_POSITION_INDEPENDENT_CODE=ON" +
+           " -DCMAKE_C_COMPILER=\"" + ProjectCCompiler() + "\"" + " -DCMAKE_CXX_COMPILER=\"" + cxx + "\"" +
+           " -DDEKI_GXX16=\"" + cxx + "\"" + EditorSettings::GetCMakeLocationArgs() + " -B \"" + buildPath.string() +
+           "\"" + " -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
+#endif
+}
+
 bool HotReloadService::PrepareBuild(ActiveBuild& b)
 {
     namespace fs = std::filesystem;
@@ -1200,83 +1324,11 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
     }
     reportPhase("GeneratePluginExports");
 
-#ifdef _WIN32
-    // The plugin must be built with the same ABI as the editor (it passes std::
-    // types across the DLL boundary), so the toolchain follows from how this
-    // binary was compiled rather than being chosen. Find it before anything
-    // else touches the build directory.
-    //
-    // Windows only: elsewhere the compiler is the one built into the editor
-    // (ProjectCxxCompiler(), used by the configure below), and Prerequisites
-    // already reports when it is missing. A PATH search here would refuse to
-    // build on a packaged Linux install, which ships its own toolchain and
-    // needs nothing in /usr/bin.
-    const PluginToolchainInfo& toolchain = PluginToolchain::Get();
-    if (!toolchain.valid)
+    const std::string configCmd = ConfigureCommand(projectPath, buildPath);
+    if (configCmd.empty())
     {
-        DEKI_LOG_ERROR("HotReloadService: no usable plugin toolchain: %s", toolchain.error.c_str());
-        if (m_Console)
-        {
-            m_Console->LogError((toolchain.error + " " + PluginToolchain::InstallHint()).c_str());
-        }
         return false;
     }
-
-    // Only the MSVC ABI needs the vcvars environment (CRT + Windows SDK paths).
-    // A GNU toolchain carries its own sysroot, so requiring it there would fail
-    // the build on a machine that has no Visual Studio at all.
-    if (toolchain.needsMsvcEnv && !MsvcEnvironment::Get().IsAvailable())
-    {
-        DEKI_LOG_ERROR("HotReloadService: MSVC environment unavailable: %s",
-                       MsvcEnvironment::Get().GetStatus().c_str());
-        if (m_Console)
-        {
-            m_Console->LogError(("MSVC toolchain unavailable - " + MsvcEnvironment::Get().GetStatus()).c_str());
-        }
-        return false;
-    }
-#endif
-
-    // Find the bundled Ninja that CMake copies next to DekiEditor.exe. No
-    // fallback to MSBuild: its configure and no-op build would dominate
-    // hot-reload time, so a missing ninja.exe is a broken install and fails.
-    fs::path srcPath = fs::path(GetSourceDirectory(projectPath));
-    std::string editorDir = EditorPaths::GetExecutableDir();
-#ifdef _WIN32
-    fs::path ninjaPath = fs::path(editorDir) / "ninja.exe";
-    if (!fs::exists(ninjaPath))
-    {
-        // Only Windows ships Ninja next to the editor. Elsewhere it comes from a
-        // package manager, so fall back to PATH before declaring the install broken.
-        std::string onPath = PluginToolchain::FindOnPath("ninja");
-        if (onPath.empty())
-        {
-            DEKI_LOG_ERROR("HotReloadService: ninja not found at %s or on PATH", ninjaPath.string().c_str());
-            if (m_Console)
-            {
-                m_Console->LogError("ninja not found - install it or reinstall the editor.");
-            }
-            return false;
-        }
-        ninjaPath = onPath;
-    }
-    std::string ninjaCMakePath = ninjaPath.string();
-    std::replace(ninjaCMakePath.begin(), ninjaCMakePath.end(), '\\', '/');
-#else
-    // Linux/macOS: the CMake bundling block is if(WIN32), and ninja is a normal
-    // distro package here. Use the bundled toolchain's first, then a copy
-    // beside the executable, then PATH.
-    std::string ninjaCMakePath = ResolveTool("ninja");
-    if (ninjaCMakePath == "ninja")
-    {
-        fs::path bundled = fs::path(editorDir) / "ninja";
-        std::error_code ec;
-        if (fs::exists(bundled, ec))
-        {
-            ninjaCMakePath = bundled.string();
-        }
-    }
-#endif
 
     WipeBuildDirIfStaleToolchain(buildPath, cmakeCachePath, m_Console);
 
@@ -1360,48 +1412,11 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
             m_Console->LogEditor("Running CMake configure...");
         }
 
-#ifdef NDEBUG
-        const char* buildType = "Release";
-#else
-        const char* buildType = "Debug";
-#endif
 #ifdef _WIN32
-        // Absolute compiler paths: for the MSVC ABI the vcvars environment
-        // given to cmake replaces PATH (with no LLVM bin in it), and for MinGW
-        // the editor is usually started from Explorer with no toolchain on PATH.
-        //
-        // PluginToolchain picks the compiler: clang-cl first (MSVC-compatible
-        // driver and ABI, and CMake keeps `MSVC` TRUE for it, so the generated
-        // if(MSVC) blocks still apply), then cl.exe, and it also supports a
-        // MinGW editor build on a machine without LLVM.
         if (m_Console)
         {
-            m_Console->LogEditor(("Plugin toolchain: " + toolchain.displayName).c_str());
+            m_Console->LogEditor(("Plugin toolchain: " + PluginToolchain::Get().displayName).c_str());
         }
-
-        std::string configCmd = std::string("cmake -G Ninja") + " -DCMAKE_MAKE_PROGRAM=\"" + ninjaCMakePath + "\"" +
-                                " -DCMAKE_BUILD_TYPE=" + buildType + " -DCMAKE_C_COMPILER=\"" + toolchain.cCompiler +
-                                "\"" + " -DCMAKE_CXX_COMPILER=\"" + toolchain.cxxCompiler + "\"" +
-                                EditorSettings::GetCMakeLocationArgs() + " -B \"" + buildPath.string() + "\"" +
-                                " -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
-#else
-        // Linux/macOS: use exactly the compiler this editor was built with
-        // (recorded at build time, see CMakeLists.txt). Packages and the plugin
-        // are loaded into this process and pass std::string, std::vector and
-        // the ImGui context across that boundary, so a different standard
-        // library corrupts memory silently. CMake's default usually picks the
-        // same one, but not always on a machine with several compilers.
-        //
-        // The same compiler also runs the reflection codegen, so one GCC 16+
-        // covers both roles instead of the project needing a system compiler
-        // plus a separate g++-16.
-        const std::string cxx = ProjectCxxCompiler();
-        std::string configCmd =
-            std::string("\"") + ResolveTool("cmake") + "\" -G Ninja" + " -DCMAKE_MAKE_PROGRAM=\"" + ninjaCMakePath +
-            "\"" + " -DCMAKE_BUILD_TYPE=" + buildType + " -DCMAKE_POSITION_INDEPENDENT_CODE=ON" +
-            " -DCMAKE_C_COMPILER=\"" + ProjectCCompiler() + "\"" + " -DCMAKE_CXX_COMPILER=\"" + cxx + "\"" +
-            " -DDEKI_GXX16=\"" + cxx + "\"" + EditorSettings::GetCMakeLocationArgs() + " -B \"" + buildPath.string() +
-            "\"" + " -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
 #endif
         ActiveBuild::Step configure;
         configure.phase = TrMark("Configuring project...");
@@ -1409,16 +1424,18 @@ bool HotReloadService::PrepareBuild(ActiveBuild& b)
         configure.timeoutMs = kConfigureTimeoutMs;
         configure.isConfigure = true;
         b.steps.push_back(std::move(configure));
-        // PumpBuild writes the stamp once the configure step has succeeded, so
-        // the next hot reload can skip it; a stale-cache failure is retried
-        // there too, after wiping the build directory.
-        b.stampPath = stampPath;
-        b.configHash = currentConfigHash;
     }
     else
     {
         reportPhase("configure-skipped");
     }
+    // PumpBuild writes the stamp once a configure step has succeeded, so the
+    // next hot reload can skip it; a stale-cache failure is retried there too,
+    // after wiping the build directory. A compile that finds the build folder
+    // unusable gets a configure there, also when this build skipped it.
+    b.stampPath = stampPath;
+    b.configHash = currentConfigHash;
+    b.configureCommand = configCmd;
     b.buildPath = buildPath;
 
     // Build only the plugin target. Without --target, "all" is built, which
@@ -1756,11 +1773,11 @@ void HotReloadService::PumpBuild()
         // at "DEKI_ENGINE_PATH and DEKI_EDITOR_DIR must be supplied", after
         // minutes of compiler detection. From an empty build directory the
         // same command works.
-        const bool staleCache = (step.output.find("CMakeCache.txt") != std::string::npos &&
-                                 step.output.find("different") != std::string::npos) ||
-                                step.output.find("does not match the generator used") != std::string::npos ||
-                                step.output.find("require your cache to be deleted") != std::string::npos ||
-                                step.output.find("DEKI_EDITOR_DIR must be supplied") != std::string::npos;
+        //
+        // And for a cache naming a compiler or ninja that is gone (the editor
+        // folder moved): CMake refuses it with "is not a full path to an
+        // existing compiler tool".
+        const bool staleCache = IsStaleCacheConfigureError(step.output);
         if (step.isConfigure && staleCache && !b.configureRetried && !b.buildPath.empty())
         {
             DEKI_LOG_WARNING("HotReloadService: Stale CMake cache detected, cleaning build directory...");
@@ -1779,6 +1796,54 @@ void HotReloadService::PumpBuild()
             b.failed = true;
             FinishBuild();
             return;
+        }
+
+        // A compile that found no usable build folder: the cache vanished or
+        // was emptied after this build decided to skip the configure, or
+        // ninja's own CMake re-run failed (the editor that wrote the folder
+        // has moved). Configure with the editor's full command and compile
+        // once more, so the user is not left with an error no rebuild fixes.
+        if (!step.isConfigure && !b.compileRetried && !b.configureCommand.empty() && !b.buildPath.empty())
+        {
+            std::error_code cacheEc;
+            const bool cacheExists = fs::exists(b.buildPath / "CMakeCache.txt", cacheEc);
+            const CompileRecovery recovery = CompileFailureRecovery(step.output, cacheExists);
+            if (recovery != CompileRecovery::None)
+            {
+                b.compileRetried = true;
+                DEKI_LOG_WARNING("HotReloadService: build folder unusable (%s), configuring and building again",
+                                 recovery == CompileRecovery::WipeAndReconfigure ? "no CMake cache"
+                                                                                 : "CMake re-run failed");
+                if (m_Console)
+                {
+                    m_Console->LogEditor("The build folder needs setting up again - configuring and building...");
+                }
+                if (recovery == CompileRecovery::WipeAndReconfigure)
+                {
+                    std::error_code ec;
+                    fs::remove_all(b.buildPath, ec);
+                    fs::create_directories(b.buildPath, ec);
+                }
+                // This step's error is answered by the retry: keep it out of
+                // the build's output, which the error list is read from.
+                b.output.resize(b.output.size() - step.output.size());
+                step.output.clear();
+                step.exitCode = -1;
+
+                ActiveBuild::Step configure;
+                configure.phase = TrMark("Configuring project...");
+                configure.command = b.configureCommand;
+                configure.timeoutMs = kConfigureTimeoutMs;
+                configure.isConfigure = true;
+                b.steps.insert(b.steps.begin() + static_cast<std::ptrdiff_t>(b.index), std::move(configure));
+                if (StartStep())
+                {
+                    return;
+                }
+                b.failed = true;
+                FinishBuild();
+                return;
+            }
         }
         if (!step.continueOnFailure)
         {
@@ -2559,17 +2624,28 @@ void HotReloadService::CheckAndReloadPackages()
         // never writes a mapped file), and FinishPackageBuild swaps them once
         // every step has finished, so the editor keeps its packages during the
         // build.
+        //
+        // The editor's full configure command, not a bare re-run: on a build
+        // folder that was emptied, a bare one would set up a different
+        // generator and compiler than every other build of the project uses.
+        WipeBuildDirIfStaleToolchain(buildDir, std::filesystem::path(buildDir) / "CMakeCache.txt", m_Console);
+        std::string configureCommand = ConfigureCommand(projectPath, buildDir);
+        if (configureCommand.empty())
+        {
+            return;
+        }
+
         BeginBuildStatus();
         auto build = std::make_unique<ActiveBuild>();
         build->kind = ActiveBuild::Kind::Packages;
         build->projectPath = projectPath;
         build->buildPath = buildDir;
         build->packages = packagesToRebuild;
+        build->configureCommand = configureCommand;
 
         ActiveBuild::Step configure;
         configure.phase = TrMark("Regenerating metadata...");
-        configure.command = "\"" + ResolveTool("cmake") + "\"" + EditorSettings::GetCMakeLocationArgs() + " -B \"" +
-                            buildDir + "\" -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
+        configure.command = std::move(configureCommand);
         configure.timeoutMs = kConfigureTimeoutMs;
         configure.isConfigure = true;
         build->steps.push_back(std::move(configure));

@@ -65,6 +65,17 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   package includes `stb_vorbis.c`, so the Deki Demo, and any project with
   `deki-audio`, failed its first build with "stb_vorbis.c: No such file or
   directory". The downloads carry it now.
+- **A project's build recovers from a build folder that no longer fits.**
+  Moving or re-extracting the editor left every project's build pointing at
+  the old folder's CMake and compilers: configure failed with "is not a full
+  path to an existing compiler tool", and each build after with "rebuilding
+  'build.ninja': subcommand failed", whatever was rebuilt or cleaned. A
+  compile that finds no `CMakeCache.txt` ("not a CMake build directory")
+  stopped there too. The editor now starts the build folder again when its
+  cache names a tool that is gone, and a compile that finds the folder
+  unusable configures and compiles once more. Rebuilding a changed package
+  configures with the editor's full command, so a build folder it finds
+  empty is set up as every other build sets it up.
 - **Device screenshots arrive whole over a CH340 bridge.** At 921600 baud
   the CH340 drops a few characters of every big frame, so a 1024x600 board
   such as the CrowPanel Advanced 9" failed with "CRC mismatch" each time.

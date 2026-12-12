@@ -1,4 +1,5 @@
 #include "CMakeCacheRepair.h"
+#include "BuildRecovery.h"
 #include "../../panels/ConsolePanel.h"
 #include <deki-editor/BundledToolchain.h>
 #include "../PluginToolchain.h"
@@ -85,6 +86,25 @@ void WipeBuildDirIfStaleToolchain(const std::filesystem::path& buildPath, const 
 #endif
         (void)compilerMarker;
         bool wrongCompiler = !cacheCxx.empty() && !marker.empty() && cxxLower.find(marker) == std::string::npos;
+
+        // The editor folder moved, or another editor replaced it: the cache
+        // still names its CMake, ninja and compilers. Configure refuses the
+        // recorded compiler, and ninja's own CMake re-run calls the recorded
+        // CMake, so no build can work until the folder is emptied.
+        const std::string missingTool = CMakeCacheMissingTool(buildPath.string());
+        if (!missingTool.empty())
+        {
+            DEKI_LOG_WARNING("HotReloadService: CMakeCache names a tool that is gone, %s - wiping build dir",
+                             missingTool.c_str());
+            if (console)
+            {
+                console->LogEditor("The build folder was made by an editor in another folder - starting it again...");
+            }
+            std::error_code ec;
+            fs::remove_all(buildPath, ec);
+            fs::create_directories(buildPath, ec);
+            return;
+        }
 
         if (wrongGenerator || wrongCompiler)
         {

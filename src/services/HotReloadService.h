@@ -167,6 +167,11 @@ private:
     // build's steps (configure when needed, then compile). False on a
     // preflight failure, which has been logged.
     bool PrepareBuild(ActiveBuild& build);
+
+    // The editor's full configure command for the project's build folder:
+    // Ninja, this editor's compilers and its locations. Empty when the
+    // toolchain or ninja is missing, which has been logged.
+    std::string ConfigureCommand(const std::string& projectPath, const std::filesystem::path& buildPath);
     void StartActive(std::unique_ptr<ActiveBuild> build);
     bool StartStep();
     void FinishBuild();
