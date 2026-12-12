@@ -52,6 +52,14 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+- **Device screenshots arrive whole over a CH340 bridge.** At 921600 baud
+  the CH340 drops a few characters of every big frame, so a 1024x600 board
+  such as the CrowPanel Advanced 9" failed with "CRC mismatch" each time.
+  The editor now asks for the frame in numbered lines and asks again for
+  any line that came damaged, while the game is still paused on that frame.
+  A screenshot takes about a tenth longer. Firmware from before this sends
+  the frame as it did. `SerialExchange` gained an overload that can answer
+  the board mid-exchange.
 - **A project inside a folder called `tests` builds again.** Package and
   firmware builds left out every source whose full path held `/tests/`, so
   a project at `D:/deki/tests/<name>` built its package DLLs empty and

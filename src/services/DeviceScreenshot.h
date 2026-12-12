@@ -30,7 +30,13 @@ struct DeviceFrame
 /// not match, or the format is one this cannot read.
 bool ParseDeviceScreenshot(const std::string& received, DeviceFrame& frame, std::string& error);
 
-/// Opens `port`, asks for the frame and waits up to `timeoutMs` for it. The
+/// For an answer in numbered lines (DEKI:SCREENSHOT:BEGIN ... numbered): the
+/// lines, by index, that have not come whole yet. Empty for one that has them
+/// all, or is not numbered.
+std::vector<size_t> MissingScreenshotLines(const std::string& received);
+
+/// Opens `port`, asks for the frame and waits up to `timeoutMs` for it,
+/// asking again for the lines that came damaged. The
 /// port is opened without raising DTR or RTS, which would reset an ESP32.
 /// Blocks: call it off the main thread.
 bool CaptureDeviceScreenshot(const std::string& port, int timeoutMs, DeviceFrame& frame, std::string& error);

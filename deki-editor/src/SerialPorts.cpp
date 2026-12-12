@@ -152,6 +152,14 @@ bool SerialExchange(const std::string& port, const std::string& request,
                     const std::function<bool(const std::string&)>& isDone, int timeoutMs, std::string& received,
                     std::string& error, const std::function<unsigned(const std::string&)>& rateFor)
 {
+    return SerialExchange(port, request, isDone, timeoutMs, received, error, rateFor, {});
+}
+
+bool SerialExchange(const std::string& port, const std::string& request,
+                    const std::function<bool(const std::string&)>& isDone, int timeoutMs, std::string& received,
+                    std::string& error, const std::function<unsigned(const std::string&)>& rateFor,
+                    const std::function<std::string(const std::string&)>& replyFor)
+{
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeoutMs);
     auto finished = [&]() { return isDone(received); };
 
@@ -211,6 +219,15 @@ bool SerialExchange(const std::string& port, const std::string& request,
                 }
             }
         }
+        const std::string reply = replyFor ? replyFor(received) : std::string();
+        if (!reply.empty() &&
+            (!WriteFile(handle, reply.data(), static_cast<DWORD>(reply.size()), &written, nullptr) ||
+             written != reply.size()))
+        {
+            CloseHandle(handle);
+            error = "could not answer the board on " + port;
+            return false;
+        }
     }
     CloseHandle(handle);
 #else
@@ -257,6 +274,17 @@ bool SerialExchange(const std::string& port, const std::string& request,
         else
         {
             usleep(5000);
+        }
+        const std::string reply = replyFor ? replyFor(received) : std::string();
+        if (!reply.empty())
+        {
+            if (write(fd, reply.data(), reply.size()) != static_cast<ssize_t>(reply.size()))
+            {
+                close(fd);
+                error = "could not answer the board on " + port;
+                return false;
+            }
+            tcdrain(fd);
         }
     }
     close(fd);

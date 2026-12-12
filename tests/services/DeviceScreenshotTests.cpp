@@ -4,6 +4,8 @@
 
 #include "services/DeviceScreenshot.h"
 
+#include <algorithm>
+#include <cstdio>
 #include <map>
 #include <string>
 #include <utility>
@@ -32,9 +34,9 @@ std::string Base64(const std::vector<uint8_t>& data)
     return out;
 }
 
-uint32_t Crc32(const std::vector<uint8_t>& data)
+uint32_t Crc32(const std::vector<uint8_t>& data, uint32_t seed = 0)
 {
-    uint32_t crc = 0xFFFFFFFFu;
+    uint32_t crc = ~seed;
     for (uint8_t byte : data)
     {
         crc ^= byte;
@@ -171,6 +173,106 @@ TEST(DeviceScreenshot, ASizeThatDoesNotMatchTheFormatIsRefused)
     std::string error;
     EXPECT_FALSE(ParseDeviceScreenshot(Answer(kRedBlue, Crc32(kRedBlue), "2 1 RGB565 6"), frame, error));
     EXPECT_FALSE(error.empty());
+}
+
+// --- numbered lines ("DEKI:SCREENSHOT <baud> numbered") ---------------------
+
+// A frame of `size` bytes that differ from one another.
+std::vector<uint8_t> Pattern(size_t size)
+{
+    std::vector<uint8_t> data(size);
+    for (size_t i = 0; i < size; ++i)
+    {
+        data[i] = static_cast<uint8_t>(i * 7 + 3);
+    }
+    return data;
+}
+
+// Line `index` of `data` as the board sends it: ~<index>:<base64>:<check>.
+std::string NumberedLine(const std::vector<uint8_t>& data, size_t index)
+{
+    const size_t at = index * 72;
+    const std::vector<uint8_t> bytes(data.begin() + at, data.begin() + std::min(data.size(), at + 72));
+    char check[8];
+    std::snprintf(check, sizeof(check), "%04x", Crc32(bytes, static_cast<uint32_t>(index)) & 0xFFFFu);
+    return "~" + std::to_string(index) + ":" + Base64(bytes) + ":" + check + "\r\n";
+}
+
+std::string NumberedEnd(const std::vector<uint8_t>& data)
+{
+    char end[64];
+    std::snprintf(end, sizeof(end), "DEKI:SCREENSHOT:END %08x\r\n", Crc32(data));
+    return end;
+}
+
+// A 12x12 RGB565 frame: 288 bytes, four lines.
+const std::vector<uint8_t> kTwelve = Pattern(288);
+const std::string kTwelveBegin = "\r\nDEKI:SCREENSHOT:BEGIN 12 12 RGB565 288 numbered\r\n";
+
+TEST(DeviceScreenshot, ReadsNumberedLines)
+{
+    std::string answer = kTwelveBegin;
+    for (size_t i = 0; i < 4; ++i)
+    {
+        answer += NumberedLine(kTwelve, i);
+    }
+    answer += NumberedEnd(kTwelve);
+    EXPECT_TRUE(MissingScreenshotLines(answer).empty());
+    DeviceFrame frame;
+    std::string error;
+    ASSERT_TRUE(ParseDeviceScreenshot(answer, frame, error)) << error;
+    EXPECT_EQ(frame.width, 12);
+    EXPECT_EQ(frame.rgba.size(), 12u * 12u * 4u);
+}
+
+// A character lost from a line, a newline lost between two (the bridge drops
+// them at 921600): those lines are missing until they are sent again, after
+// the end line, and then the frame is whole.
+TEST(DeviceScreenshot, NumberedLinesThatCameDamagedAreMissingUntilSentAgain)
+{
+    std::string damaged = NumberedLine(kTwelve, 1);
+    damaged.erase(20, 1);
+    std::string joined = NumberedLine(kTwelve, 2);
+    joined.resize(joined.size() - 2);
+    std::string answer = kTwelveBegin + NumberedLine(kTwelve, 0) + damaged + joined + NumberedLine(kTwelve, 3) +
+                         "I (9) wifi: a log line\r\n" + NumberedEnd(kTwelve);
+    EXPECT_EQ(MissingScreenshotLines(answer), (std::vector<size_t>{ 1, 2, 3 }));
+    DeviceFrame frame;
+    std::string error;
+    EXPECT_FALSE(ParseDeviceScreenshot(answer, frame, error));
+    EXPECT_NE(error.find("3 of 4 lines"), std::string::npos) << error;
+
+    answer += NumberedLine(kTwelve, 2) + NumberedLine(kTwelve, 1) + NumberedLine(kTwelve, 3) + NumberedEnd(kTwelve);
+    EXPECT_TRUE(MissingScreenshotLines(answer).empty());
+    ASSERT_TRUE(ParseDeviceScreenshot(answer, frame, error)) << error;
+}
+
+// A line whose number lost a digit still decodes, but its check was made with
+// the number it was sent with: it is not put in another line's place.
+TEST(DeviceScreenshot, ANumberedLineWhoseNumberLostADigitIsLeftOut)
+{
+    const std::vector<uint8_t> big = Pattern(72 * 12);
+    // "~11:" sent, "~1:" came, before line 1 itself
+    std::string eleven = NumberedLine(big, 11);
+    eleven.erase(1, 1);
+    std::string answer = "DEKI:SCREENSHOT:BEGIN 18 24 RGB565 864 numbered\r\n" + eleven;
+    for (size_t i = 0; i < 11; ++i)
+    {
+        answer += NumberedLine(big, i);
+    }
+    answer += NumberedEnd(big);
+    EXPECT_EQ(MissingScreenshotLines(answer), (std::vector<size_t>{ 11 }));
+    answer += NumberedLine(big, 11) + NumberedEnd(big);
+    DeviceFrame frame;
+    std::string error;
+    ASSERT_TRUE(ParseDeviceScreenshot(answer, frame, error)) << error;
+}
+
+// Firmware that does not number its lines answers as before; nothing is
+// missing from it in this sense, and it is read the old way.
+TEST(DeviceScreenshot, AnAnswerNotNumberedHasNoMissingLines)
+{
+    EXPECT_TRUE(MissingScreenshotLines(Answer(kRedBlue, Crc32(kRedBlue))).empty());
 }
 
 TEST(DeviceStats, ReadsTheNameValueLineAmongLogLines)

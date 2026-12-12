@@ -34,4 +34,14 @@ DEKI_EDITOR_API bool SerialExchange(const std::string& port, const std::string& 
                                     std::string& received, std::string& error,
                                     const std::function<unsigned(const std::string&)>& rateFor);
 
+/// SerialExchange for a conversation: after each read, even one that brought
+/// nothing, `replyFor` is given what came so far, and what it returns, if
+/// anything, is sent there and then, at the rate the port has then. A board
+/// is asked again this way for the lines of a frame that came damaged.
+DEKI_EDITOR_API bool SerialExchange(const std::string& port, const std::string& request,
+                                    const std::function<bool(const std::string&)>& isDone, int timeoutMs,
+                                    std::string& received, std::string& error,
+                                    const std::function<unsigned(const std::string&)>& rateFor,
+                                    const std::function<std::string(const std::string&)>& replyFor);
+
 }  // namespace DekiEditor
