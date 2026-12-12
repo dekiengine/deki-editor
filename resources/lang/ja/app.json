@@ -183,5 +183,12 @@
     "Packages updated": "パッケージを更新しました",
     "%d packages moved to this editor's release.": "%d 個のパッケージをこのエディターのリリースに移しました。",
     "Some packages were not updated": "一部のパッケージは更新されませんでした",
-    "The Console says which and why.": "どれが、なぜかはコンソールに表示されます。"
+    "The Console says which and why.": "どれが、なぜかはコンソールに表示されます。",
+    "Save a Problem Report...": "問題レポートを保存...",
+    "Problem Report": "問題レポート",
+    "Your problem report is saved here:": "問題レポートをここに保存しました:",
+    "Send this file to the Deki team, on Discord or in a GitHub issue. It holds the editor's logs, your system's details and your project's package list, but none of your project's files. Your name, your computer's and your project's names, and anything that looks like a password, key, address or WiFi network are hidden in it.": "このファイルを Discord または GitHub の Issue で Deki チームに送ってください。エディターのログ、システムの情報、プロジェクトのパッケージ一覧が入っていますが、プロジェクトのファイルは含まれません。あなたの名前、コンピューター名とプロジェクト名、パスワード・キー・アドレス・WiFi ネットワークらしきものはすべて隠されています。",
+    "The problem report could not be saved: %s": "問題レポートを保存できませんでした: %s",
+    "Show File": "ファイルを表示",
+    "Copy Path": "パスをコピー"
 }

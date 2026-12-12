@@ -183,5 +183,12 @@
     "Packages updated": "패키지를 업데이트했습니다",
     "%d packages moved to this editor's release.": "패키지 %d개를 이 에디터의 릴리스로 옮겼습니다.",
     "Some packages were not updated": "일부 패키지가 업데이트되지 않았습니다",
-    "The Console says which and why.": "어떤 패키지인지와 그 이유는 콘솔에 나옵니다."
+    "The Console says which and why.": "어떤 패키지인지와 그 이유는 콘솔에 나옵니다.",
+    "Save a Problem Report...": "문제 보고서 저장...",
+    "Problem Report": "문제 보고서",
+    "Your problem report is saved here:": "문제 보고서를 여기에 저장했습니다:",
+    "Send this file to the Deki team, on Discord or in a GitHub issue. It holds the editor's logs, your system's details and your project's package list, but none of your project's files. Your name, your computer's and your project's names, and anything that looks like a password, key, address or WiFi network are hidden in it.": "이 파일을 Discord 또는 GitHub 이슈로 Deki 팀에 보내 주세요. 에디터 로그, 시스템 정보, 프로젝트의 패키지 목록이 들어 있으며, 프로젝트 파일은 들어 있지 않습니다. 사용자 이름, 컴퓨터와 프로젝트 이름, 그리고 비밀번호·키·주소·WiFi 네트워크로 보이는 것은 모두 가려집니다.",
+    "The problem report could not be saved: %s": "문제 보고서를 저장할 수 없습니다: %s",
+    "Show File": "파일 보기",
+    "Copy Path": "경로 복사"
 }

@@ -54,6 +54,7 @@ set(TEST_SOURCES
     services/BuilderDefinitionTests.cpp
     services/BuildProblemsTests.cpp
     services/DeviceScreenshotTests.cpp
+    services/ProblemReportTests.cpp
     services/DeviceCodeProfileTests.cpp
     services/FileDialogFilterTests.cpp
     services/BufferTests.cpp

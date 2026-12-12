@@ -617,6 +617,8 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/DeviceScreenshot.cpp
     # MemoryReportTests: a board's memory report, and what each call site is.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/MemoryReport.cpp
+    # ProblemReportTests: the zip a user sends with a problem, and what goes in it.
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProblemReport.cpp
     # TransformWidthTests: the width a project compiles, from the tags its
     # packages and deki.json declare.
     # The stripper: what a device build leaves out, from the descriptors, the
@@ -721,6 +723,8 @@ set(EDITOR_SOURCES
     src/services/PluginToolchain.h
     src/services/EditorLogFile.cpp
     src/services/EditorLogFile.h
+    src/services/ProblemReport.cpp
+    src/services/ProblemReport.h
     src/services/ProjectLock.cpp
     src/services/ProjectLock.h
     src/services/LiveSession.cpp

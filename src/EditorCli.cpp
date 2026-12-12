@@ -39,6 +39,8 @@ void PrintUsage(const char* program)
     printf("Options:\n");
     printf("  --help, -h            Show this help message\n");
     printf("  --editor-version, -V  Print the editor, engine and reflection ABI versions\n");
+    printf("  --problem-report      Save a zip to send with a problem, on the Desktop: the\n");
+    printf("                        logs, the system, and the project's package lists\n");
     printf("  --new-project <name>  Create <project_path>/<name>: the desktop packages declared,\n");
     printf("                        a starter scene, the Desktop platform. Open it to build.\n");
     printf("  --build               Compile all assets to cache/ (headless)\n");
@@ -148,6 +150,10 @@ bool ParseArgs(int argc, char* argv[], CliOptions& o)
         else if (strcmp(argv[i], "--editor-version") == 0 || strcmp(argv[i], "-V") == 0)
         {
             o.version = true;
+        }
+        else if (strcmp(argv[i], "--problem-report") == 0)
+        {
+            o.problemReport = true;
         }
         else if (strcmp(argv[i], "--new-project") == 0)
         {

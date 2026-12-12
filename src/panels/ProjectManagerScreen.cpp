@@ -626,6 +626,16 @@ void ProjectManagerScreen::DrawActionRail(float width, float height)
     ImGui::PopFont();
     ImGui::PopStyleColor();
 
+    // A project that does not open leaves the user here, with no Help menu:
+    // the report is reachable from this screen too, for the selected project.
+    ImGui::Dummy(ImVec2(0.0f, 16.0f * s));
+    ImGui::Separator();
+    ImGui::Dummy(ImVec2(0.0f, 16.0f * s));
+    if (ImGui::Button(TrLabel("Save a Problem Report..."), buttonSize))
+    {
+        m_App->SaveProblemReportNow(hasSelection ? entries[m_Selected].path : std::string());
+    }
+
     ImGui::EndChild();
 }
 

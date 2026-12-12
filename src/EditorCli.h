@@ -11,7 +11,10 @@ struct CliOptions
     const char* projectPath = nullptr;
 
     bool help = false;
-    bool version = false;  // -V / --editor-version: print the build's versions and exit
+    bool version = false;
+    // --problem-report: save the zip a user sends with a problem, for the
+    // project path when one is given, and exit
+    bool problemReport = false;  // -V / --editor-version: print the build's versions and exit
     bool badArgs = false;
 
     // Verbs that need a booted editor

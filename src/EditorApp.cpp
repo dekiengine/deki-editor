@@ -31,6 +31,8 @@
 // Logging system
 #include <deki/LogSystem.h>
 #include "services/EditorLogFile.h"
+#include "services/ProblemReport.h"
+#include <deki-editor/ProcessLaunch.h>
 #include "services/UpdateCheck.h"
 // Engine (for GetCurrentScene play mode check)
 #include <deki/Engine.h>
@@ -376,6 +378,10 @@ void EditorApp::Update()
         // A project from an older Deki asks here before it opens, as no
         // project is open behind it.
         DekiEditor::Guard("UpgradeDialog", [&] { DrawUpgradeDialog(); });
+        if (m_ShowProblemReport)
+        {
+            DekiEditor::Guard("ProblemReport", [&] { DrawProblemReportWindow(); });
+        }
 
         // Opened here, not in the screen's draw: OpenProject loads package
         // DLLs and imports assets, which must not run inside a widget tree.
@@ -539,6 +545,11 @@ void EditorApp::Update()
         DrawAboutWindow();
     }
 
+    if (m_ShowProblemReport)
+    {
+        DrawProblemReportWindow();
+    }
+
 #ifndef NDEBUG
     // ImGui's own debug windows, reachable from View in debug builds only.
     // The Metrics window carries Tools > Item Picker for measuring widget sizes.
@@ -597,6 +608,74 @@ void EditorApp::DrawAboutWindow()
     else
     {
         m_ShowAboutWindow = false;
+    }
+}
+
+void EditorApp::SaveProblemReportNow(const std::string& projectPath)
+{
+    m_ProblemReportPath.clear();
+    m_ProblemReportError.clear();
+    if (SaveProblemReport(projectPath, ProblemReportFolder(), m_ProblemReportPath, m_ProblemReportError))
+    {
+        DEKI_LOG_EDITOR("Problem report saved: %s", m_ProblemReportPath.c_str());
+        RevealInFileManager(m_ProblemReportPath);
+    }
+    else
+    {
+        DEKI_LOG_ERROR("Problem report not saved: %s", m_ProblemReportError.c_str());
+    }
+    m_ShowProblemReport = true;
+}
+
+void EditorApp::DrawProblemReportWindow()
+{
+    if (!ImGui::IsPopupOpen(TrLabel("Problem Report")))
+    {
+        ImGui::OpenPopup(TrLabel("Problem Report"));
+    }
+    if (BeginSchematicModal(TrLabel("Problem Report"), 480.0f))
+    {
+        const bool saved = m_ProblemReportError.empty();
+        if (saved)
+        {
+            ImGui::TextWrapped("%s", Tr("Your problem report is saved here:"));
+            ImGui::TextWrapped("%s", m_ProblemReportPath.c_str());
+            ImGui::Dummy(ImVec2(0.0f, ImGui::GetFontSize() * 0.5f));
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+            ImGui::TextWrapped("%s", Tr("Send this file to the Deki team, on Discord or in a GitHub issue. It holds "
+                                        "the editor's logs, your system's details and your project's package list, "
+                                        "but none of your project's files. Your name, your computer's and your "
+                                        "project's names, and anything that looks like a password, key, address or "
+                                        "WiFi network are hidden in it."));
+            ImGui::PopStyleColor();
+        }
+        else
+        {
+            ImGui::TextWrapped(Tr("The problem report could not be saved: %s"), m_ProblemReportError.c_str());
+        }
+        const int button = saved ? SchematicDialogButtons({ { TrMark("Show File") },
+                                                            { TrMark("Copy Path") },
+                                                            { TrMark("Close"), DialogButton::Primary } })
+                                 : SchematicDialogButtons({ { TrMark("Close"), DialogButton::Primary } });
+        const int closeButton = saved ? 2 : 0;
+        if (saved && button == 0)
+        {
+            RevealInFileManager(m_ProblemReportPath);
+        }
+        if (saved && button == 1)
+        {
+            ImGui::SetClipboardText(m_ProblemReportPath.c_str());
+        }
+        if (button == closeButton)
+        {
+            m_ShowProblemReport = false;
+            ImGui::CloseCurrentPopup();
+        }
+        EndSchematicModal();
+    }
+    else
+    {
+        m_ShowProblemReport = false;
     }
 }
 

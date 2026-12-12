@@ -32,6 +32,7 @@
 #include "services/FrameTiming.h"
 #include "render/EditorRenderer.h"
 #include "services/Prerequisites.h"
+#include "services/ProblemReport.h"
 #include <optional>
 #include <deki/profiling/Profiler.h>
 
@@ -113,7 +114,7 @@ int main(int argc, char* argv[])
     // too.
     const bool headless = DekiEditor::HasCommand(cli);
     DekiEditor::CrashHandler::SetHeadless(headless);
-    if (headless || cli.help || cli.version || cli.mcp || !parsed)
+    if (headless || cli.help || cli.version || cli.problemReport || cli.mcp || !parsed)
     {
         DekiEditor::AttachParentConsole();
     }
@@ -133,6 +134,21 @@ int main(int argc, char* argv[])
     if (cli.version)
     {
         printf("%s\n", DekiEditor::EditorVersionLine().c_str());
+        return 0;
+    }
+
+    // Before anything opens the project: this is for when it will not open.
+    if (cli.problemReport)
+    {
+        std::string zipPath;
+        std::string error;
+        const std::string projectPath = cli.projectPath ? cli.projectPath : "";
+        if (!DekiEditor::SaveProblemReport(projectPath, DekiEditor::ProblemReportFolder(), zipPath, error))
+        {
+            printf("Error: the problem report could not be saved: %s\n", error.c_str());
+            return 1;
+        }
+        printf("Problem report saved: %s\n", zipPath.c_str());
         return 0;
     }
 

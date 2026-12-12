@@ -183,5 +183,12 @@
     "Packages updated": "包已更新",
     "%d packages moved to this editor's release.": "已将 %d 个包移到此编辑器的版本。",
     "Some packages were not updated": "部分包未更新",
-    "The Console says which and why.": "控制台会说明是哪些以及原因。"
+    "The Console says which and why.": "控制台会说明是哪些以及原因。",
+    "Save a Problem Report...": "保存问题报告...",
+    "Problem Report": "问题报告",
+    "Your problem report is saved here:": "问题报告已保存在这里:",
+    "Send this file to the Deki team, on Discord or in a GitHub issue. It holds the editor's logs, your system's details and your project's package list, but none of your project's files. Your name, your computer's and your project's names, and anything that looks like a password, key, address or WiFi network are hidden in it.": "请通过 Discord 或 GitHub Issue 将此文件发送给 Deki 团队。其中包含编辑器日志、系统信息和项目的包列表,但不包含项目的任何文件。你的名字、电脑和项目的名称,以及任何看起来像密码、密钥、地址或 WiFi 网络的内容都会被隐藏。",
+    "The problem report could not be saved: %s": "无法保存问题报告: %s",
+    "Show File": "显示文件",
+    "Copy Path": "复制路径"
 }

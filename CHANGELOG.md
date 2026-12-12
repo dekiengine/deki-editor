@@ -7,6 +7,14 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **Save a Problem Report.** Help > Save a Problem Report..., also under the
+  project list and as `--problem-report [project]`, saves one zip on the
+  Desktop to send with a problem: the editor's logs and crash logs, the
+  system and the build tools found, and the project's package lists and
+  build configuration. None of the project's assets, code or settings go in,
+  and every file is scrubbed: the user's, computer's and projects' names and
+  folders, and anything shaped like a password, token, key, email, address
+  or WiFi network, are replaced by placeholders.
 - **Packages install without git.** Where git is not installed, a package
   on GitHub downloads as the zip of its commit: the commit the project's
   lock pins, or the tag's, so it is exactly what a clone would check out.

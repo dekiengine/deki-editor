@@ -339,6 +339,10 @@ public:
     // Opens the new-project wizard. Reachable from File > New Project and from
     // the project manager screen, which has no menu bar to go through.
     void ShowNewProjectDialog();
+    // Help > Save a Problem Report, and the project list's button: saves the
+    // zip for `projectPath` (empty: none; services/ProblemReport.h), shows it
+    // in the file manager and says what to do with it.
+    void SaveProblemReportNow(const std::string& projectPath);
 
 private:
     void DrawMenuBar();
@@ -423,7 +427,11 @@ private:
 
     // Help > About Deki Editor: the version line a bug report should quote.
     bool m_ShowAboutWindow = false;
+    bool m_ShowProblemReport = false;
+    std::string m_ProblemReportPath;
+    std::string m_ProblemReportError;
     void DrawAboutWindow();
+    void DrawProblemReportWindow();
 
 #ifndef NDEBUG
     // ImGui debug windows - debug builds only (see EditorMenuBar's View menu).

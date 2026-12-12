@@ -656,6 +656,13 @@ void EditorApp::DrawMenuBar()
                     SDL_OpenURL(("https://dekiengine.com/" + folder + "donate/").c_str());
                 }
                 ImGui::Separator();
+                // One file to send with a problem: the logs, the system and
+                // the project's package lists.
+                if (ImGui::MenuItem(TrLabel("Save a Problem Report...")))
+                {
+                    SaveProblemReportNow(m_Project ? m_Project->GetPath() : std::string());
+                }
+                ImGui::Separator();
                 // The release check is a notice only (services/UpdateCheck.h);
                 // opening the page is the one action it offers.
                 const std::string available = UpdateCheck::AvailableVersion();
