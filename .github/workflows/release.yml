@@ -1,33 +1,49 @@
-# Release: a bare-semver tag (0.10.0) builds both platforms, packages them with
-# the bundled toolchain (tools/package-*.{ps1,sh}) and publishes a GitHub
-# release carrying one archive per platform plus its SHA-256. The tag must
-# equal the editor's project() version and have a CHANGELOG section
-# (tools/ci/check_version.py --tag), so a release cannot claim a number the
-# binary inside does not report.
+# Release: the Release button (Actions > Release > Run workflow) releases a
+# branch as a version. It builds Windows, Linux and macOS from the branch with
+# the version set (tools/ci/release.py stamp), packages them with the bundled
+# toolchain (tools/package-*.{ps1,sh}), builds a new project and the Deki Demo
+# with each archive on a clean machine, and only then, with "publish" ticked:
+# puts the branch onto master in deki-engine and deki-editor, commits and
+# tags the version in each (tools/ci/release.py publish, docs/releasing.md 4.2
+# and 4.3), and publishes the GitHub release, one archive per platform plus
+# its SHA-256, with the version's CHANGELOG section as its notes.
+#
+# Unticked, it is a dry run: all of the above but the pushes and the release,
+# which it rehearses in throwaway clones instead, asking GitHub, with the
+# release's own credentials, whether the pushes would be let through. A green
+# dry run means publishing will work.
+#
+# The new projects take each package at its branch of the same name where it
+# has one, else master: what is about to be released.
+#
+# Publishing pushes to deki-engine and deki-editor, which the workflow's own
+# token cannot do for deki-engine. It takes a GitHub App's (secrets
+# RELEASE_APP_CLIENT_ID and RELEASE_APP_KEY) or else a token in the secret
+# RELEASE_TOKEN, either able to write to both.
 #
 # The archives are not code-signed (see SETUP.md, "Packaged builds").
-#
-# A dry run (Actions > Release > Run workflow, "dry run" ticked) also takes a
-# branch, such as 0.60: it builds and checks that branch as a release would,
-# with each package of the new projects at its branch of the same name where
-# it has one (else master), and publishes nothing. The tag check is left out,
-# as a branch has no tag yet; the editor and engine must still agree.
 
 name: Release
 
 on:
-  push:
-    tags:
-      - '[0-9]+.[0-9]+.[0-9]+'
   workflow_dispatch:
     inputs:
-      tag:
-        description: Existing tag to (re)build and publish; with a dry run, any branch (0.60)
+      branch:
+        description: The branch to release (0.60, or master when it is already merged)
         required: true
-      dry_run:
-        description: Build and check the new-project builds, but publish nothing
+        default: master
+      version:
+        description: The version it becomes (0.60.0)
+        required: true
+      publish:
+        description: Publish. Unticked, a dry run that builds and checks everything and changes nothing
         type: boolean
         default: false
+
+# One release at a time.
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 # Read only, for code that builds and runs what is being released; the publish
 # job alone asks for write.
@@ -37,8 +53,8 @@ permissions:
 
 env:
   CMAKE_BUILD_TYPE: Release
-  RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
-  DRY_RUN: ${{ github.event.inputs.dry_run == 'true' }}
+  RELEASE_BRANCH: ${{ inputs.branch }}
+  RELEASE_VERSION: ${{ inputs.version }}
 
 jobs:
   check:
@@ -46,33 +62,38 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     outputs:
-      packages_branch: ${{ steps.packages.outputs.branch }}
+      sha: ${{ steps.place.outputs.sha }}
+      date: ${{ steps.place.outputs.date }}
+      packages_branch: ${{ steps.place.outputs.packages_branch }}
     steps:
       # actions/checkout first so the composite action below exists in the tree.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ inputs.branch }}
           submodules: false
       - uses: ./.github/actions/checkout-with-engine
         with:
-          ref: ${{ env.RELEASE_TAG }}
-      - name: Versions agree
+          ref: ${{ inputs.branch }}
+      # Every job builds this commit, with this date in its changelog heading.
+      - name: What is released
+        id: place
         run: |
-          if [ "$DRY_RUN" = "true" ] && ! [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            python3 tools/ci/check_version.py
-          else
-            python3 tools/ci/check_version.py --tag "$RELEASE_TAG"
-          fi
-      # The branch the new projects take their packages from: a dry run of a
-      # branch tests it with the packages' branch of the same name.
-      - name: Packages branch
-        id: packages
+          echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "date=$(date -u +%F)" >> "$GITHUB_OUTPUT"
+          echo "packages_branch=$RELEASE_BRANCH" >> "$GITHUB_OUTPUT"
+      - name: The version can be released from the branch
+        run: python3 tools/ci/release.py check --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH"
+      - name: Set the version
+        run: python3 tools/ci/release.py stamp --version "$RELEASE_VERSION" --date "${{ steps.place.outputs.date }}"
+      - name: Versions and changelog agree
+        run: python3 tools/ci/check_version.py --tag "$RELEASE_VERSION"
+      # The pushes, rehearsed: the branch must go onto master in both
+      # repositories, and the editor must build with the engine's branch.
+      - name: Rehearse the release commits
         run: |
-          if [ "$DRY_RUN" = "true" ] && ! [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-            echo "branch=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
-          else
-            echo "branch=master" >> "$GITHUB_OUTPUT"
-          fi
+          python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
+            --date "${{ steps.place.outputs.date }}" --editor-sha "${{ steps.place.outputs.sha }}" \
+            --work "$RUNNER_TEMP/release-rehearsal"
 
   windows:
     name: Package Windows
@@ -86,11 +107,16 @@ jobs:
       # actions/checkout first so the composite action below exists in the tree.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: false
       - uses: ./.github/actions/checkout-with-engine
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Set the version
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" tools/ci/release.py stamp --version "$RELEASE_VERSION" --date "${{ needs.check.outputs.date }}"
       - uses: msys2/setup-msys2@3c51bf698df1e37b2261f53cb67797b97761185c  # v2
         with:
           msystem: MINGW64
@@ -155,11 +181,16 @@ jobs:
       # actions/checkout first so the composite action below exists in the tree.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: false
       - uses: ./.github/actions/checkout-with-engine
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Set the version
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" tools/ci/release.py stamp --version "$RELEASE_VERSION" --date "${{ needs.check.outputs.date }}"
       # CI's caches from master, read only, as for Windows above.
       - name: Restore FetchContent sources
         uses: actions/cache/restore@v6
@@ -202,11 +233,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: false
       - uses: ./.github/actions/checkout-with-engine
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Set the version
+        shell: bash
+        run: |
+          py=$(command -v python3 || command -v python)
+          "$py" tools/ci/release.py stamp --version "$RELEASE_VERSION" --date "${{ needs.check.outputs.date }}"
       - name: Install the toolchain
         run: brew install gcc ninja ccache
       # CI's caches from master, read only, as for Windows above.
@@ -260,7 +296,7 @@ jobs:
       # For tools/ci/first-install-check.ps1 only; the editor never sees the checkout.
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: false
       - uses: actions/download-artifact@v8
         with:
@@ -346,7 +382,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
           submodules: false
       - uses: actions/download-artifact@v8
         with:
@@ -385,43 +421,99 @@ jobs:
         if: failure()
         run: cat ~/Library/Application\ Support/DekiEditor/Editor.log ~/.deki-editor/Editor.log 2>/dev/null || true
 
-  publish:
-    name: Publish GitHub release
-    needs: [windows, linux, macos, smoke-windows, smoke-linux, smoke-macos]
-    if: ${{ github.event.inputs.dry_run != 'true' }}
-    permissions:
-      contents: write
+  # The release's credentials, tried in every run: a dry run that passes
+  # means the pushes of a published one will go through.
+  access:
+    name: Publishing access
+    needs: check
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
         with:
-          ref: ${{ env.RELEASE_TAG }}
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Which credentials
+        id: which
+        env:
+          APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        id: app
+        if: ${{ steps.which.outputs.app == 'true' }}
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          owner: dekiengine
+          repositories: deki-engine,deki-editor
+          # Releasing a branch that changed a workflow pushes that change.
+          permission-contents: write
+          permission-workflows: write
+      - name: The pushes would be let through
+        env:
+          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
+            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --try-push \
+            --work "$RUNNER_TEMP/release-access"
+
+  publish:
+    name: Publish
+    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos]
+    if: ${{ inputs.publish }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Which credentials
+        id: which
+        env:
+          APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        id: app
+        if: ${{ steps.which.outputs.app == 'true' }}
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          owner: dekiengine
+          repositories: deki-engine,deki-editor
+          # Releasing a branch that changed a workflow pushes that change.
+          permission-contents: write
+          permission-workflows: write
+      # 4.2 and 4.3: the branch onto master, the version committed and tagged,
+      # pushed, in deki-engine then deki-editor. Stops before pushing anything
+      # if the branch moved since it was built.
+      - name: Release commits and tags
+        env:
+          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
+            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --push
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
           merge-multiple: true
       - name: Release notes from CHANGELOG
         run: |
-          # The "## <tag>" section of CHANGELOG.md, up to the next "## ".
-          #
-          # The heading may carry a date, as "## 0.16.0 - 2026-09-16", which is
-          # the form this changelog uses and which tools/ci/check_version.py
-          # accepts. Matching the whole line exactly therefore found nothing and
-          # published an empty release. Compare the prefix instead, and require
-          # what follows to be end-of-line or a space so "0.16.0" does not match
-          # a heading for "0.16.0-rc1". The comparison is literal, not a regex,
-          # so the dots in a version are not wildcards.
-          awk -v tag="$RELEASE_TAG" '
+          git fetch --quiet origin "refs/tags/$RELEASE_VERSION:refs/tags/$RELEASE_VERSION"
+          git show "$RELEASE_VERSION:CHANGELOG.md" > released-changelog.md
+          # The "## <version>" section, up to the next "## ". The heading
+          # carries a date ("## 0.16.0 - 2026-09-16"), so the prefix is
+          # compared, literally, followed by end of line or a space.
+          awk -v tag="$RELEASE_VERSION" '
             BEGIN { head = "## " tag; n = length(head) }
             substr($0, 1, n) == head && (length($0) == n || substr($0, n + 1, 1) == " ") {
               on = 1; next
             }
             on && /^## / { exit }
             on { print }
-          ' CHANGELOG.md > notes.md
+          ' released-changelog.md > notes.md
           if [ ! -s notes.md ]; then
-            echo "::error::no CHANGELOG.md section found for $RELEASE_TAG" >&2
+            echo "::error::no CHANGELOG.md section found for $RELEASE_VERSION" >&2
             exit 1
           fi
           echo "" >> notes.md
@@ -429,13 +521,9 @@ jobs:
           echo "" >> notes.md
           echo "macOS (Apple Silicon) needs the Command Line Tools (\`xcode-select --install\`). After unpacking, clear the download flag with \`xattr -dr com.apple.quarantine DekiEditor-macos-arm64\`." >> notes.md
           cat notes.md
-      - name: Create or update the release
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release upload "$RELEASE_TAG" artifacts/* --clobber
-            gh release edit "$RELEASE_TAG" --notes-file notes.md
-          else
-            gh release create "$RELEASE_TAG" artifacts/* --title "Deki Editor $RELEASE_TAG" --notes-file notes.md
-          fi
+          gh release create "$RELEASE_VERSION" artifacts/* --verify-tag --title "Deki Editor $RELEASE_VERSION" \
+            --notes-file notes.md

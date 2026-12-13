@@ -116,6 +116,21 @@ TEST_F(PackageArchiveFiles, ReadsTheCommitFromTheZipComment)
     EXPECT_EQ(PackageArchive::ReadZipComment(m_Root / "missing.zip"), "");
 }
 
+// A file of the new version, dated by the archive before the last build, would
+// be taken as unchanged by the build.
+TEST_F(PackageArchiveFiles, UnpackedFilesAreDatedNow)
+{
+    const fs::file_time_type commitTime = fs::file_time_type::clock::now() - std::chrono::hours(24 * 30);
+    fs::last_write_time(m_Package / "src" / "Sample.cpp", commitTime);
+    fs::last_write_time(m_Package / "package.json", commitTime);
+    const fs::file_time_type before = fs::file_time_type::clock::now() - std::chrono::minutes(1);
+
+    ASSERT_TRUE(PackageArchive::DateFilesNow(m_Package));
+
+    EXPECT_GT(fs::last_write_time(m_Package / "src" / "Sample.cpp"), before);
+    EXPECT_GT(fs::last_write_time(m_Package / "package.json"), before);
+}
+
 TEST_F(PackageArchiveFiles, AnUntouchedPackageHasNoEdits)
 {
     ASSERT_TRUE(PackageArchive::WriteFileList(m_Package));

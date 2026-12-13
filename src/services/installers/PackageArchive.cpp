@@ -201,6 +201,13 @@ bool Install(const GitHubRepo& repo, const std::string& ref, bool isBranch, cons
         error = "The archive of " + repo.name + " " + ref + " does not hold one folder, as GitHub's archives do.";
         return false;
     }
+    if (!DateFilesNow(*top))
+    {
+        cleanUp();
+        error = "Could not set the dates of " + repo.name + "'s files in " + staging.string() +
+                ", so a build could keep the previous version's code. Try again.";
+        return false;
+    }
     fs::rename(*top, packageDir, ec);
     if (ec)
     {
@@ -210,6 +217,25 @@ bool Install(const GitHubRepo& repo, const std::string& ref, bool isBranch, cons
     }
     cleanUp();
     return true;
+}
+
+bool DateFilesNow(const fs::path& dir)
+{
+    const fs::file_time_type now = fs::file_time_type::clock::now();
+    std::error_code ec;
+    bool ok = true;
+    for (auto it = fs::recursive_directory_iterator(dir, ec); !ec && it != fs::recursive_directory_iterator();
+         it.increment(ec))
+    {
+        std::error_code fileEc;
+        if (it->is_symlink(fileEc) || !it->is_regular_file(fileEc))
+        {
+            continue;
+        }
+        fs::last_write_time(it->path(), now, fileEc);
+        ok = ok && !fileEc;
+    }
+    return ok && !ec;
 }
 
 bool WriteFileList(const fs::path& packageDir)

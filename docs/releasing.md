@@ -164,7 +164,8 @@ applies. Tags are annotated, with the version as the message:
 
 ### 4.1 Each repo's branch onto master
 
-For every repo releasing (and the demo):
+For every releasing package and the demo (the Release button does deki-engine
+and deki-editor itself, 4.2 and 4.3):
 
 ```bash
 git -C <repo> switch master
@@ -177,46 +178,72 @@ release workflow builds a new project with the packages' master before it
 publishes (4.3), and users see nothing until the tags and the registry
 (4.4, 4.5). Nothing else is pushed yet.
 
-### 4.2 The engine
+### 4.2 and 4.3 The engine and the editor: the Release button
 
-1. **`deki-editor/deki-engine/CMakeLists.txt`:**
-   - `project(deki-engine VERSION X.Y.Z ...)`
-   - `DEKI_OLDEST_SUPPORTED_PACKAGE`, only if rule 3 applies.
-2. **`CHANGELOG.md`:** rename `## Unreleased` to `## X.Y.Z - YYYY-MM-DD`. With
-   no engine changes the section says "No engine changes; released with the
-   editor's X.Y.Z."
-3. Commit `X.Y.Z`, tag `X.Y.Z`, then push master and the tag.
+**Actions → Release → Run workflow** in deki-editor, with:
 
-### 4.3 The editor
+- **branch:** the branch being released (the same name in every repo), or
+  `master` when it is already merged;
+- **version:** `X.Y.Z`;
+- **publish:** unticked first.
 
-1. **`deki-editor/CMakeLists.txt`:** `project(DekiEditor VERSION X.Y.Z ...)`.
-2. **`CHANGELOG.md`:** rename `## Unreleased` to `## X.Y.Z - YYYY-MM-DD`. This
-   section becomes the GitHub release notes, so it must not be empty.
-3. **The `deki-engine` submodule pointer:** the engine's release commit.
-4. `python tools/ci/check_version.py --tag X.Y.Z` must pass.
-5. Commit `X.Y.Z`, tag `X.Y.Z`, then push master and then the tag.
+Unticked, it is a dry run that changes nothing: it sets the version in the
+engine's and editor's `CMakeLists.txt` and turns each `## Unreleased` into
+`## X.Y.Z - YYYY-MM-DD` (`tools/ci/release.py stamp`), checks the versions
+and the changelog, builds the Windows, Linux and macOS archives, builds a
+new project and the Deki Demo with each on a clean machine (each package at
+the branch of the same name where it has one, else master), and rehearses
+the release commits in throwaway clones. It stops, saying why, when the
+version is not above the last release or already exists, or when the branch
+does not have master in it (step 2).
 
-The tag starts `.github/workflows/release.yml`. It builds the Windows, Linux
-and macOS archives, builds a new project with each, and publishes the GitHub
-release **Deki Editor X.Y.Z**.
+When it is green, run it again with **publish** ticked. After the same
+checks it puts the branch onto master in deki-engine and then deki-editor
+(fast-forward only), commits `X.Y.Z` with the version set in each, tags it,
+points the editor's submodule at the engine's release commit, pushes, and
+publishes the GitHub release **Deki Editor X.Y.Z** with the changelog
+section as its notes. It stops before pushing anything if the branch moved
+after it was built.
+
+Every run, dry or not, also tries the release's credentials (the
+**Publishing access** job): it asks GitHub whether the pushes would be let
+through, so a green dry run means publishing will work.
+
+#### Setting up the release app (once)
+
+The pushes are made by a GitHub App of the organization, as the workflow's
+own token can only write to deki-editor.
+
+1. **Create it:** github.com/organizations/dekiengine/settings/apps/new.
+   Any name (*Deki Release*); homepage `https://github.com/dekiengine`;
+   untick **Webhook → Active**. Under **Repository permissions**, set
+   **Contents** and **Workflows** to *Read and write*. **Only on this
+   account**. Create.
+2. **Key:** on the app's page, note its **Client ID**, then **Generate a
+   private key**, which downloads a `.pem` file.
+3. **Install it:** **Install App → dekiengine → Only select repositories**:
+   deki-engine and deki-editor.
+4. **Secrets:** in deki-editor, **Settings → Secrets and variables →
+   Actions → New repository secret**: `RELEASE_APP_CLIENT_ID` (the Client
+   ID) and `RELEASE_APP_KEY` (the whole `.pem` file's text). Then delete the
+   `.pem` file.
+5. **Rules:** in deki-editor, **Settings → Rules → Rulesets**, add the app
+   to the bypass list of *Default branch changes by pull request* and of
+   *Release tags by owners only* (*Always allow*). A rule added later that
+   stops the release is named by the next run's Publishing access job.
 
 **When `DEKI_OLDEST_SUPPORTED_PACKAGE` moved (rule 3), the new-project jobs
 fail until the registry is pushed.** `--new-project` installs the starter's
 packages from the public registry, which still lists the last release's, and
-the new editor refuses every one ("this editor needs X.Y.Z or newer"). So for
-such a release, do not wait here: go on with 4.4 and 4.5, then run the failed
-jobs again (`gh run rerun <run id> --failed`), and the release publishes. For
-those minutes the registry offers packages that need an editor nobody can
-download yet, so keep them short: have the package commits and the registry
-entries ready before tagging the editor. 0.40.0 went out this way.
+the new editor refuses every one ("this editor needs X.Y.Z or newer"). For
+such a release, have the package commits and registry entries ready, do 4.4
+and 4.5 while the run waits, then run the failed jobs again
+(`gh run rerun <run id> --failed`). 0.40.0 went out this way.
 
-- [ ] **Wait for it to go green** before going on: `gh run watch` or the
-  Actions tab. When rule 3 applies, it goes green only after 4.5.
 - [ ] **Check the release** has all three archives and their `.sha256` files.
 
-If it fails, fix on master and run the workflow again for the same tag
-(`workflow_dispatch`, input `tag`). Never move a published tag; release a
-patch instead.
+If a published release is wrong, never move its tag: fix it and release a
+patch.
 
 ### 4.4 The packages
 

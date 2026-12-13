@@ -49,6 +49,12 @@ std::string ReadZipComment(const std::filesystem::path& zipPath);
 bool Install(const GitHubRepo& repo, const std::string& ref, bool isBranch, const std::filesystem::path& packageDir,
              std::string& commit, std::string& error);
 
+/// Dates every file under `dir` now, as a clone does. Unpacking keeps each
+/// file's date from the archive, the commit's, which is older than what the
+/// previous version built: the build would take a changed file as unchanged
+/// and keep the old version's code. False when a file could not be dated.
+bool DateFilesNow(const std::filesystem::path& dir);
+
 /// The file in a zip-installed package listing what was unpacked, with each
 /// file's SHA-256.
 inline constexpr const char* kFileListName = ".deki-package-files.json";

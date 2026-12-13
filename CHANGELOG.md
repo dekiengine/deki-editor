@@ -83,6 +83,15 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   frames missed 60 and 30 fps while it was collecting.
 
 ### Changed
+
+- **The Release button releases the engine and the editor.** Actions →
+  Release → Run workflow takes a branch and a version. Unticked, a dry run:
+  it sets the version, builds and packages Windows, Linux and macOS, builds a
+  new project and the Deki Demo with each archive on a clean machine, and
+  rehearses the release commits, changing nothing. With publish ticked it
+  then puts the branch onto master in deki-engine and deki-editor, commits
+  and tags the version, and publishes the GitHub release. A tag no longer
+  starts a release (`tools/ci/release.py`, docs/releasing.md 4.2 and 4.3).
 - **The Package Manager is laid out around what you do in it.** A selected
   package shows its name, what it is for, where it stands (not installed,
   installed, or an update from one version to another) and, right under
@@ -148,6 +157,13 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+
+- **Changing a package's version without git builds the new version's code.**
+  A package installed from a zip kept each file's date from the archive,
+  older than what the previous version had built, so the build took changed
+  files as unchanged and kept the old code: the editor then failed to load
+  the package ("undefined symbol", or "nothing provides it"). Unpacked files
+  are now dated when they are unpacked, as a git clone does.
 
 - **Desktop and web builds work under a folder named in any language.** On
   Windows, a project in a folder whose letters are outside the system's
