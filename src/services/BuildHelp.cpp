@@ -1,12 +1,16 @@
 #include "BuildHelp.h"
 
+#include <deki-editor/Localization.h>
+
 #include <algorithm>
+#include <cstdlib>
 #include <cctype>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
 #include <string_view>
 #include <system_error>
+#include <vector>
 
 #ifdef _WIN32
 #ifndef WIN32_LEAN_AND_MEAN
@@ -128,6 +132,10 @@ struct FirstError
 {
     std::string file;
     std::string line;
+    // The line of `file` the error is on, or 0.
+    int lineNumber = 0;
+    // The compiler's message, without the file and the "error:" before it.
+    std::string message;
 };
 
 FirstError FindFirstError(const std::string& output)
@@ -149,6 +157,10 @@ FirstError FindFirstError(const std::string& output)
         {
             line.pop_back();
         }
+        const size_t messageAt = line.find("error:", at) + 6;
+        const size_t messageStart = line.find_first_not_of(" \t", messageAt);
+        const std::string message = messageStart == std::string::npos ? std::string() : line.substr(messageStart);
+        int lineNumber = 0;
         std::string where = Slashed(line.substr(0, at));
         // "D:/p/src/Hero.cpp:12:5" loses its line and column; the drive's
         // colon stays.
@@ -164,10 +176,12 @@ FirstError FindFirstError(const std::string& output)
             {
                 break;
             }
+            // The column is cut first, so the last number cut is the line.
+            lineNumber = std::atoi(tail.c_str());
             where = where.substr(0, colon);
         }
         const size_t first = where.find_first_not_of(" \t");
-        return { first == std::string::npos ? std::string() : where.substr(first), line };
+        return { first == std::string::npos ? std::string() : where.substr(first), line, lineNumber, message };
     }
     return {};
 }
@@ -201,7 +215,132 @@ std::string MissingInclude(const std::string& line)
     return line.substr(start + before.size(), end - start - before.size());
 }
 
-const char* kSendReport = "If it stays, send a problem report: Help > Save a Problem Report.";
+// One sentence twice: in English, and in the editor's language.
+struct Said
+{
+    std::string english;
+    std::string shown;
+};
+
+// `format` with each "%s" replaced by the next of `args`, in order.
+std::string Filled(const char* format, const std::vector<std::string>& args)
+{
+    std::string out;
+    size_t next = 0;
+    for (const char* c = format; *c; ++c)
+    {
+        if (c[0] == '%' && c[1] == 's' && next < args.size())
+        {
+            out += args[next++];
+            ++c;
+        }
+        else
+        {
+            out += *c;
+        }
+    }
+    return out;
+}
+
+// A sentence from an English format (wrapped in TrMark at the call, so the
+// translation files list it) and what goes in its "%s" places.
+Said Say(const char* format, const std::vector<std::string>& args = {})
+{
+    return { Filled(format, args), Filled(Tr(format), args) };
+}
+
+Said operator+(const Said& a, const Said& b)
+{
+    return { a.english + " " + b.english, a.shown + " " + b.shown };
+}
+
+BuildHelp Help(const Said& what, const Said& todo, bool ownCode = false)
+{
+    BuildHelp help;
+    help.what = what.english;
+    help.todo = todo.english;
+    help.whatShown = what.shown;
+    help.todoShown = todo.shown;
+    help.ownCode = ownCode;
+    return help;
+}
+
+Said SendReport()
+{
+    return Say(TrMark("If it stays, send a problem report: Help > Save a Problem Report."));
+}
+
+// The way to start a build over, which differs by what is being built.
+Said StartOver(BuildKind kind)
+{
+    return kind == BuildKind::Code ? Say(TrMark("Use Edit > Maintenance > Full Clean, then build again."))
+                                   : Say(TrMark("Use the Clean button in the Build panel, then build again."));
+}
+
+// The name a linker error could not find ("Hero::Jump()" for "undefined
+// reference to `Hero::Jump()'"), or empty when `output` has no such error.
+std::string MissingSymbol(const std::string& output)
+{
+    static const std::string marker = "undefined reference to ";
+    const size_t at = output.find(marker);
+    if (at == std::string::npos)
+    {
+        return {};
+    }
+    const size_t start = at + marker.size();
+    size_t end = output.find_first_of("\r\n", start);
+    if (end == std::string::npos)
+    {
+        end = output.size();
+    }
+    std::string name = output.substr(start, end - start);
+    while (!name.empty() && (name.front() == '`' || name.front() == '\''))
+    {
+        name.erase(name.begin());
+    }
+    while (!name.empty() && (name.back() == '`' || name.back() == '\''))
+    {
+        name.pop_back();
+    }
+    return name;
+}
+
+// Whether `file` is one of the linker's own programs, whose "error:" line
+// only says that linking failed.
+bool IsLinkerProgram(const std::string& file)
+{
+    const std::string name = Lower(LastFolder(file));
+    return HasAny(name, { "collect2", "ld.exe", "ld:", "clang++", "g++" }) || name == "ld";
+}
+
+// "Hero.cpp, line 12" for a file and its line. The same in every language:
+// it is what the compiler's own line and a code editor say.
+std::string FileAndLine(const std::string& file, int lineNumber)
+{
+    std::string text = LastFolder(file);
+    if (lineNumber > 0)
+    {
+        text += ", line " + std::to_string(lineNumber);
+    }
+    return text;
+}
+
+// Whether `file` is inside the project's folder, outside its packages. A
+// path that is not absolute is the build's own, so the project's.
+bool IsProjectFile(const std::string& file, const std::string& projectPath)
+{
+    const std::string lowered = Lower(Slashed(file));
+    if (lowered.size() < 2 || (lowered[0] != '/' && lowered[1] != ':'))
+    {
+        return true;
+    }
+    std::string project = Lower(Slashed(projectPath));
+    while (!project.empty() && project.back() == '/')
+    {
+        project.pop_back();
+    }
+    return !project.empty() && lowered.rfind(project + "/", 0) == 0;
+}
 
 }  // namespace
 
@@ -316,41 +455,65 @@ bool IsTemporaryFolder(const std::string& path)
     return lowered.rfind(tempLowered, 0) == 0;
 }
 
-std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place)
+BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder)
+{
+    if (buildsInAnyFolder || FitsSystemCodePage(projectPath))
+    {
+        return {};
+    }
+    return Help(Say(TrMark("%s cannot build from this folder: its tools cannot read the letters in %s."),
+                    { builderName, projectPath }),
+                Say(TrMark("This is a limit of those tools, not of Deki or of your project. To build for this "
+                           "platform, use a copy of the project in a folder with English letters only, such "
+                           "as %s."),
+                    { SuggestedFolder(LastFolder(projectPath)) }));
+}
+
+std::vector<BuildHelp> CheckEditorPlace(const BuildPlace& place)
 {
     std::vector<BuildHelp> found;
-    const std::string suggested = SuggestedFolder(LastFolder(place.projectPath));
-
     if (IsTemporaryFolder(place.editorDir))
     {
-        found.push_back({ "Deki is running from a temporary folder, as it does when started from inside the ZIP.",
-                          "Extract the whole ZIP to a folder of its own, then start DekiEditor from there." });
+        found.push_back(
+            Help(Say(TrMark("Deki is running from a temporary folder, as it does when started from inside the ZIP.")),
+                 Say(TrMark("Extract the whole ZIP to a folder of its own, then start DekiEditor from there."))));
     }
     else if (!place.toolsReadAnyPath && !FitsSystemCodePage(place.editorDir))
     {
         found.push_back(
-            { "Deki's own folder has letters the build tools cannot read: " + place.editorDir + ".",
-              "Move the Deki folder to one with English letters only, such as " + SuggestedFolder("editor") + "." });
+            Help(Say(TrMark("Deki's own folder has letters the build tools cannot read: %s."), { place.editorDir }),
+                 Say(TrMark("Move the Deki folder to one with English letters only, such as %s."),
+                     { SuggestedFolder("editor") })));
     }
+    return found;
+}
+
+std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place)
+{
+    std::vector<BuildHelp> found = CheckEditorPlace(place);
+    const std::string suggested = SuggestedFolder(LastFolder(place.projectPath));
 
     if (IsTemporaryFolder(place.projectPath))
     {
-        found.push_back({ "This project is in a temporary folder, which Windows empties.",
-                          "Move the project's folder to " + suggested + " and open it from there." });
+        found.push_back(Help(Say(TrMark("This project is in a temporary folder, which Windows empties.")),
+                             Say(TrMark("Move the project's folder to %s and open it from there."), { suggested })));
     }
     else if (!place.toolsReadAnyPath && !FitsSystemCodePage(place.projectPath))
     {
-        found.push_back({ "The project's folder has letters the build tools cannot read: " + place.projectPath + ".",
-                          "Move the project's folder to one with English letters only, such as " + suggested +
-                              ", and open it from there." });
+        found.push_back(Help(
+            Say(TrMark("The project's folder has letters the build tools cannot read: %s."), { place.projectPath }),
+            Say(TrMark("Move the project's folder to one with English letters only, such as %s, "
+                       "and open it from there."),
+                { suggested })));
     }
 
 #ifdef _WIN32
     if (place.projectPath.size() + kBuildTreeDepth > kWindowsPathLimit)
     {
-        found.push_back({ "The project's folder is too deep for the build tools: its path is " +
-                              std::to_string(place.projectPath.size()) + " characters long.",
-                          "Move the project's folder nearer the drive's start, such as " + suggested + "." });
+        found.push_back(
+            Help(Say(TrMark("The project's folder is too deep for the build tools: its path is %s characters long."),
+                     { std::to_string(place.projectPath.size()) }),
+                 Say(TrMark("Move the project's folder nearer the drive's start, such as %s."), { suggested })));
     }
 #endif
 
@@ -361,9 +524,9 @@ std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place)
         const fs::space_info space = fs::space(project, ec);
         if (!ec && space.available < kBuildDiskSpace)
         {
-            found.push_back({ "The disk this project is on is nearly full: " +
-                                  std::to_string(space.available / (1024 * 1024)) + " MB free.",
-                              "A build needs about 2 GB. Free some space, then build again." });
+            found.push_back(Help(Say(TrMark("The disk this project is on is nearly full: %s MB free."),
+                                     { std::to_string(space.available / (1024 * 1024)) }),
+                                 Say(TrMark("A build needs about 2 GB. Free some space, then build again."))));
         }
 
         const fs::path probe = project / ".deki-write-check";
@@ -375,10 +538,10 @@ std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place)
         fs::remove(probe, ec);
         if (!written)
         {
-            found.push_back({ "Deki cannot write in the project's folder.",
-                              "Move the project out of a protected folder (Program Files, a read-only or network "
-                              "drive) to " +
-                                  suggested + "." });
+            found.push_back(Help(Say(TrMark("Deki cannot write in the project's folder.")),
+                                 Say(TrMark("Move the project out of a protected folder (Program Files, a read-only "
+                                            "or network drive) to %s."),
+                                     { suggested })));
         }
     }
     return found;
@@ -387,73 +550,157 @@ std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place)
 BuildHelp ExplainBuildFailure(const std::string& output, const BuildPlace& place)
 {
     const std::string suggested = SuggestedFolder(LastFolder(place.projectPath));
+    const BuildKind kind = place.kind;
 
     if (Has(output, "[BUILD TIMEOUT"))
     {
-        return { "The build took too long and was stopped.",
-                 "Build again. If it happens every time, an antivirus checking the project's folder is the usual "
-                 "cause: add the folder to its exceptions." };
+        return Help(Say(TrMark("The build took too long and was stopped.")),
+                    Say(TrMark("Build again. If it happens every time, an antivirus checking the project's folder "
+                               "is the usual cause: add the folder to its exceptions.")));
     }
     if (HasAny(output, { "No space left on device", "not enough space on the disk", "There is not enough space" }))
     {
-        return { "The disk is full, so the build could not write its files.",
-                 "Free some space (a build needs about 2 GB), then build again." };
+        return Help(Say(TrMark("The disk is full, so the build could not write its files.")),
+                    Say(TrMark("Free some space (a build needs about 2 GB), then build again.")));
     }
     if (HasAny(output, { "out of memory", "virtual memory exhausted", "Cannot allocate memory", "std::bad_alloc" }))
     {
-        return { "The computer ran out of memory while building.", "Close other programs, then build again." };
+        return Help(Say(TrMark("The computer ran out of memory while building.")),
+                    Say(TrMark("Close other programs, then build again.")));
+    }
+
+    // Sending a built game to a board fails for its own reasons, none of
+    // them the code's.
+    if (kind == BuildKind::Deploy)
+    {
+        if (HasAny(output, { "PermissionError", "Access is denied", "Resource busy", "could not open port",
+                             "being used by another process", "Permission denied" }))
+        {
+            return Help(Say(TrMark("The board's port is in use by another program.")),
+                        Say(TrMark("Close the Serial Monitor and any other program that talks to the board, then "
+                                   "try again.")));
+        }
+        if (HasAny(output, { "Failed to connect", "No serial data received", "Timed out waiting for packet",
+                             "No serial ports found", "no device found" }))
+        {
+            return Help(Say(TrMark("The board did not answer.")),
+                        Say(TrMark("Check that it is plugged in with a cable that carries data (some only charge) "
+                                   "and that the right port is chosen. If the board has a BOOT button, hold it "
+                                   "while it starts, then try again.")));
+        }
+        if (output.find_first_not_of(" \t\r\n") == std::string::npos)
+        {
+            return {};
+        }
+        return Help(Say(TrMark("The game could not be sent or started.")),
+                    Say(TrMark("If it goes to a board, unplug the board, plug it in again, then try again.")) +
+                        SendReport());
     }
 
     // Before any message about a file not found: with such a folder every
     // path reaches the compiler and the linker as question marks.
     if (!place.toolsReadAnyPath && !FitsSystemCodePage(place.projectPath))
     {
-        return { "The project's folder has letters the build tools cannot read: " + place.projectPath + ".",
-                 "Move the project's folder to one with English letters only, such as " + suggested +
-                     ", and open it from there." };
+        return Help(
+            Say(TrMark("The project's folder has letters the build tools cannot read: %s."), { place.projectPath }),
+            Say(TrMark("Move the project's folder to one with English letters only, such as %s, and open "
+                       "it from there."),
+                { suggested }));
     }
     if (!place.toolsReadAnyPath && !FitsSystemCodePage(place.editorDir))
     {
-        return { "Deki's own folder has letters the build tools cannot read: " + place.editorDir + ".",
-                 "Move the Deki folder to one with English letters only, such as " + SuggestedFolder("editor") + "." };
+        return Help(Say(TrMark("Deki's own folder has letters the build tools cannot read: %s."), { place.editorDir }),
+                    Say(TrMark("Move the Deki folder to one with English letters only, such as %s."),
+                        { SuggestedFolder("editor") }));
     }
 
     if (HasAny(output, { "File name too long", "Filename too long", "filename or extension is too long" }))
     {
-        return { "A file's path is too long for the build tools.",
-                 "Move the project's folder nearer the drive's start, such as " + suggested + "." };
+        return Help(Say(TrMark("A file's path is too long for the build tools.")),
+                    Say(TrMark("Move the project's folder nearer the drive's start, such as %s."), { suggested }));
     }
+
+    // A game too big for the board says so at the very end of the build.
+    if (kind == BuildKind::Device &&
+        HasAny(output, { "overflowed by", "will not fit in region", "app partition is too small", "is too large for",
+                         "does not fit in" }))
+    {
+        return Help(Say(TrMark("The game is too big for this board.")),
+                    Say(TrMark("Use fewer or smaller assets, turn off package features the game does not use, or "
+                               "pick a board with more memory.")));
+    }
+
     if (HasAny(output, { "Permission denied", "Access is denied", "being used by another process" }))
     {
-        return { "A file could not be written: another program has it open, or the folder is protected.",
-                 "Stop the running game and close a second Deki on this project, then build again. Keep the "
-                 "project out of Program Files; an antivirus can also be what holds the file." };
+        return Help(
+            Say(TrMark("A file could not be written: another program has it open, or the folder is protected.")),
+            Say(TrMark("Stop the running game and close a second Deki on this project, then build again. Keep the "
+                       "project out of Program Files; an antivirus can also be what holds the file.")));
     }
     if (HasAny(output,
                { "Could not resolve host", "Failed to connect to", "unable to access 'https", "Connection timed out" }))
     {
-        return { "A download failed: Deki could not reach the internet.", "Check the connection, then build again." };
+        return Help(Say(TrMark("A download failed: Deki could not reach the internet.")),
+                    Say(TrMark("Check the connection, then build again.")));
+    }
+    if (kind == BuildKind::Device &&
+        HasAny(output, { "is not recognized as an internal or external command", "command not found", "No module named",
+                         "IDF_PATH", "No such file or directory: 'idf.py'" }))
+    {
+        return Help(Say(TrMark("A build tool this board needs is missing or did not start.")),
+                    Say(TrMark("Install the board's tools again from the Build panel, then build again.")) +
+                        SendReport());
     }
     if (HasAny(output, { "is not a full path to an existing compiler tool", "No CMAKE_CXX_COMPILER could be found",
                          "No CMAKE_C_COMPILER could be found", "is not able to compile a simple test program",
                          "unable to find a build program corresponding to" }))
     {
-        return { "Deki's build tools are missing or did not start.",
-                 std::string("Extract the whole Deki ZIP again into a new folder and start it from there. An "
-                             "antivirus that removed a file from it is the other cause. ") +
-                     kSendReport };
+        if (kind == BuildKind::Device)
+        {
+            return Help(Say(TrMark("A build tool this board needs is missing or did not start.")),
+                        Say(TrMark("Install the board's tools again from the Build panel, then build again.")) +
+                            SendReport());
+        }
+        return Help(Say(TrMark("Deki's build tools are missing or did not start.")),
+                    Say(TrMark("Extract the whole Deki ZIP again into a new folder and start it from there. An "
+                               "antivirus that removed a file from it is the other cause.")) +
+                        SendReport());
     }
     if (HasAny(output, { "rebuilding 'build.ninja': subcommand failed", "not a CMake build directory",
                          "could not find CMAKE_GENERATOR in Cache" }))
     {
-        return { "The project's build folder is damaged, and setting it up again did not work.",
-                 std::string("Use Edit > Maintenance > Full Clean, then build again. ") + kSendReport };
+        return Help(Say(TrMark("The project's build folder is damaged, and setting it up again did not work.")),
+                    StartOver(kind) + SendReport());
     }
 
+    const Said fixOwn = kind == BuildKind::Code ? Say(TrMark("Fix it and save the file: Deki builds again by itself."))
+                                                : Say(TrMark("Fix it, then build again."));
+
     const FirstError first = FindFirstError(output);
-    if (first.line.empty())
+    if (first.line.empty() || IsLinkerProgram(first.file))
     {
-        return {};
+        // No file failed to compile: the failure is in putting the compiled
+        // code together, in setting the build up, or unknown.
+        const std::string symbol = MissingSymbol(output);
+        if (!symbol.empty())
+        {
+            return Help(Say(TrMark("The code uses %s, but nothing provides it."), { symbol }),
+                        Say(TrMark("If it is yours, check that it is written out in a .cpp file under the same "
+                                   "name. If it comes from a package, check that the package is installed "
+                                   "(Package Manager).")),
+                        true);
+        }
+        if (Has(output, "CMake Error"))
+        {
+            return Help(Say(TrMark("Deki could not set up this project's build. This is not an error in your code.")),
+                        StartOver(kind) + SendReport());
+        }
+        if (output.find_first_not_of(" \t\r\n") == std::string::npos)
+        {
+            return {};
+        }
+        return Help(Say(TrMark("The build failed for a reason Deki does not recognise.")),
+                    StartOver(kind) + SendReport());
     }
     const std::string package = PackageOf(first.file);
     const std::string missing = MissingInclude(first.line);
@@ -461,22 +708,31 @@ BuildHelp ExplainBuildFailure(const std::string& output, const BuildPlace& place
     {
         if (!missing.empty())
         {
-            return { "The package " + package + " needs a file that was not found: " + missing + ".",
-                     std::string("Update Deki and the package to their newest versions (Packages window), then "
-                                 "build again. ") +
-                         kSendReport };
+            return Help(Say(TrMark("The package %s needs a file that was not found: %s."), { package, missing }),
+                        Say(TrMark("Update Deki and the package to their newest versions (Package Manager), then "
+                                   "build again.")) +
+                            SendReport());
         }
-        return { "The package " + package + " does not build with this version of Deki.",
-                 std::string("Update the package, or Deki, so the two match (Packages window), then build again. ") +
-                     kSendReport };
+        return Help(Say(TrMark("The package %s does not build with this version of Deki."), { package }),
+                    Say(TrMark("Update the package, or Deki, so the two match (Package Manager), then build "
+                               "again.")) +
+                        SendReport());
+    }
+    const std::string where = FileAndLine(first.file, first.lineNumber);
+    if (!IsProjectFile(first.file, place.projectPath))
+    {
+        return Help(
+            Say(TrMark("A file outside the project did not build: %s. This is not an error in your code."), { where }),
+            Say(TrMark("Update Deki to its newest version, then build again.")) + SendReport());
     }
     if (!missing.empty())
     {
-        return { "Your code includes " + missing + ", which was not found.",
-                 "Check the name's spelling. If the file belongs to a package, install that package in the "
-                 "Packages window." };
+        return Help(Say(TrMark("Your code includes %s, which was not found (%s)."), { missing, where }),
+                    Say(TrMark("Check the name's spelling. If the file belongs to a package, install that package "
+                               "in the Package Manager.")),
+                    true);
     }
-    return {};
+    return Help(Say(TrMark("Your code has an error in %s: %s."), { where, first.message }), fixOwn, true);
 }
 
 }  // namespace DekiEditor

@@ -53,7 +53,10 @@
     "Replace this platform with the package's version.": "用包中的版本替换此平台。",
     "Status": "状态",
     "Select a platform": "选择一个平台",
-    "No builder for this platform family": "此平台系列没有构建器",
+    "The required package is not installed": "未安装所需的包",
+    "The required package did not build": "所需的包未能构建",
+    "Fix the error shown in the Console, then build again.": "请修复控制台中显示的错误，然后重新构建。",
+    "Install the package that builds '%s' platforms in the Package Manager.": "请在包管理器中安装用于构建 '%s' 平台的包。",
     "Ready": "就绪",
     "Not installed": "未安装",
     "Open Platform Manager": "打开平台管理器",
@@ -272,5 +275,6 @@
     "Left out: your choice": "未包含：你的选择",
     "Not used, so left out": "未使用，因此不包含",
     "Needs %s": "需要 %s",
-    "Needs %s, which is not installed": "需要 %s，但尚未安装"
+    "Needs %s, which is not installed": "需要 %s，但尚未安装",
+    "This platform cannot build here": "此平台无法在这里构建"
 }

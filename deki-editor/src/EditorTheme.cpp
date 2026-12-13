@@ -2409,6 +2409,14 @@ bool SchematicColorEdit3(const char* id, float col[3])
     return SchematicColorEditN(id, col, 3);
 }
 
+// How many dropdown lists are being drawn right now (one, or none).
+static int s_OpenCombos = 0;
+
+bool SchematicComboIsOpen()
+{
+    return s_OpenCombos > 0;
+}
+
 bool SchematicBeginCombo(const char* id, const char* preview)
 {
     ImGuiWindow* w = ImGui::GetCurrentWindow();
@@ -2459,6 +2467,7 @@ bool SchematicBeginCombo(const char* id, const char* preview)
 
     if (open)
     {
+        ++s_OpenCombos;
         // Taller, padded option rows with a full-width hover highlight. A
         // Selectable's box extends by ItemSpacing.x/2 on each side, and ImGui
         // sets the combo popup's WindowPadding.x to FramePadding.x, so
@@ -2508,6 +2517,7 @@ bool SchematicBeginCombo(const char* id, const char* preview)
 
 void SchematicEndCombo()
 {
+    --s_OpenCombos;
     // Header and ItemSpacing, pushed in SchematicBeginCombo.
     ImGui::PopStyleColor();
     ImGui::PopStyleVar();
@@ -2539,6 +2549,11 @@ static bool ComboRow(const char* label, bool selected, float labelWidth)
         ImGui::SetItemDefaultFocus();
     }
     return pressed;
+}
+
+bool SchematicComboRow(const char* label, bool selected)
+{
+    return ComboRow(label, selected, ImGui::CalcTextSize(label, nullptr, true).x);
 }
 
 // The widest of a list's labels, as drawn (the text before any "##").

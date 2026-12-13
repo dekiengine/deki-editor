@@ -48,6 +48,7 @@ public:
     /// so DescribeMissingBuilder can say the backends are missing because
     /// their packages did not build.
     void SetPackageBuildErrors(std::vector<std::string> errors);
+    bool PackagesFailedToBuild() const { return !m_PackageBuildErrors.empty(); }
 
     std::vector<ITargetBuilder*> GetAllBuilders() const;
 

@@ -7,14 +7,32 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **A failed device build or deploy is explained too.** The Build panel now
+  says, in the Activity panel and in a notice, why a build for a board or
+  sending it failed: the game is too big for the board, a tool the board
+  needs is missing, the board's port is held by another program, the board
+  did not answer, or an error in the project's code by file and line.
+  `BuildPlace::kind` (`BuildKind::Code`, `Device`, `Deploy`) picks the advice.
+- **The first screen warns when the editor cannot build from where it runs.**
+  Started from inside the ZIP, or from a folder the build tools cannot read,
+  the Project Manager says so above the project list, before any project is
+  opened (`CheckEditorPlace`).
+- **Build-failure sentences are translated.** What went wrong and what to do
+  show in the editor's language in the Console, the notices and the Activity
+  panel; the log file and the tools keep the English (`BuildHelp::ShownLine`).
 - **A failed build says what happened and what to do, in plain words.**
   Above the compiler's own lines, the Console and `--build-code` now say
   which of the known causes it was and the way out: a full disk, no memory,
   a file another program holds, a folder name the build tools cannot read,
   a path too long, no internet, missing build tools, a package that needs a
   file or does not fit this version of Deki, an include that belongs to a
-  package not installed. An error in the project's own code is left to the
-  compiler's line. Opening a project checks where it and the editor are
+  package not installed. An error in the project's own code is said by its
+  file, line and message ("Your code has an error in Hero.cpp, line 12: ...")
+  with no notice on top; something used but never written, a build that
+  could not be set up, and a file outside the project each get their own
+  sentence, saying when it is not the user's code, and so does a failure Deki
+  does not recognise. The raw output of the failed step now goes to the log
+  file and the Problem Report only, not the Console. Opening a project checks where it and the editor are
   first (a temporary folder as when started from inside the ZIP, letters
   outside the system's code page, a path too deep, a nearly full or
   read-only disk) and says so before any build. `BuildHelp.h` has both.
@@ -99,8 +117,22 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   list when it is done.
 - **Dropdowns show where they stand.** In every dropdown of the editor the
   row of the current choice is tinted, and the box is outlined in the accent
-  colour while its list is open. The standard dropdowns also mark the
-  current choice with a tick at the right of its row.
+  colour while its list is open. The standard dropdowns, the language picker
+  and the per-target settings also mark the current choice with a tick at the
+  right of its row (`SchematicComboRow` for a custom one). A package's
+  dropdown rows drawn with `EditorUI::Selectable` get the tick with no change
+  to the package.
+- **The crash window looks like the editor.** It uses the editor's colours,
+  fonts and buttons, and says first that the editor has to close. It saves
+  a Problem Report by itself (the editor run once more with
+  `--problem-report`, as the crashed process is not to be trusted with it),
+  names the file to send and has a button that shows it; the copy button is
+  gone.
+- **A platform nothing can build says why.** The Build panel's "No builder
+  for this platform family" is now "The required package is not installed"
+  (or "did not build"), with
+  the reason under it: the project's code did not build, or no installed
+  package builds that kind of platform.
 - **Features in device builds reads as a table.** Each feature of a package
   shows a mark, its name, what happens to it in plain words ("Used by your
   project", "Not used, so left out", "Left out: your choice") and a choice
@@ -116,6 +148,21 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+
+- **Desktop and web builds work under a folder named in any language.** On
+  Windows, a project in a folder whose letters are outside the system's
+  language (Greek on a Western Windows) failed twice over: a download could
+  not be unpacked there, as Windows' tar cannot open such a path by its full
+  name (it is now run from the archive's folder), and the reflection step
+  stopped with "The system cannot find the path specified", as its long
+  command went through a .bat file that cmd.exe misread (its flags now go in
+  a response file).
+- **A toolchain that cannot build from the project's folder says so first.**
+  ESP-IDF's and other boards' own compilers read paths in the system's
+  language only, which Deki does not change. A build for such a platform now
+  stops at once with what is wrong and what to do, instead of failing a
+  minute in on a path of question marks. A backend says it is free of this
+  with `ITargetBuilder::BuildsInAnyFolder`; the desktop and web ones do.
 - The Package Manager's buttons and text were cut off in a narrow or docked
   panel. The buttons now stack and shrink to the pane, the toolbar falls
   back to icons, and the text wraps.

@@ -25,6 +25,10 @@ public:
     /// Call it from the pre-crash callback.
     static void SetRecoveryMessage(const std::string& message);
 
+    /// The open project's folder (empty: none), so the Problem Report saved
+    /// after a crash covers it.
+    static void SetProjectPath(const std::string& projectPath);
+
     /// Reloads symbol tables so crash reports can name functions in DLLs
     /// loaded since (after a hot reload, for example).
     static void RefreshSymbols();

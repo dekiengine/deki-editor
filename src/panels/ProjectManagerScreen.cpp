@@ -6,6 +6,9 @@
 #include "services/UpdateCheck.h"
 #include "services/FileDialogs.h"
 #include <deki-editor/ProcessLaunch.h>
+#include <deki-editor/BundledToolchain.h>
+#include <deki-editor/EditorPaths.h>
+#include <deki/LogSystem.h>
 #include "services/ProjectRegistry.h"
 #include "widgets/LanguagePicker.h"
 
@@ -134,6 +137,15 @@ void ProjectManagerScreen::OnShown()
     m_Error.clear();
     m_PendingOpen.clear();
 
+    BuildPlace place;
+    place.editorDir = EditorPaths::GetExecutableDir();
+    place.toolsReadAnyPath = ToolsReadAnyPath(ResolveTool("ld"));
+    m_PlaceWarnings = CheckEditorPlace(place);
+    for (const BuildHelp& help : m_PlaceWarnings)
+    {
+        DEKI_LOG_WARNING("Projects may not build from here. %s", help.Line().c_str());
+    }
+
     // Select the most recent project, so Enter alone reopens what the user
     // was last in: the common case on every launch.
     m_Selected = ProjectRegistry::Get().Entries().empty() ? -1 : 0;
@@ -230,11 +242,15 @@ void ProjectManagerScreen::Draw()
     }
 
     // Sit slightly above the middle, where the eye lands first.
-    const float blockH = headerH + bodyH;
+    const float warningsH = DrawPlaceWarnings(contentW, false);
+    bodyH = std::max(std::min(bodyH, availBodyH - warningsH), 120.0f * s);
+    const float blockH = warningsH + headerH + bodyH;
     const float top = std::max(pad * 0.7f, (avail.y - blockH) * 0.42f);
     ImGui::SetCursorPos(ImVec2(start.x + std::max(pad, (avail.x - contentW) * 0.5f), start.y + top));
 
     ImGui::BeginGroup();
+
+    DrawPlaceWarnings(contentW, true);
 
     // --- Header: title on the left, search on the right ---
     {
@@ -320,6 +336,51 @@ void ProjectManagerScreen::Draw()
             }
         }
     }
+}
+
+// The warnings about the editor's own folder, one amber-edged card each:
+// what is wrong, then what to do. Returns the height they take; with `draw`
+// false only measures, so the column can be centred around them.
+float ProjectManagerScreen::DrawPlaceWarnings(float width, bool draw)
+{
+    if (m_PlaceWarnings.empty())
+    {
+        return 0.0f;
+    }
+    const float s = ImGui::GetStyle().FontScaleDpi;
+    const float padX = 16.0f * s;
+    const float padY = 12.0f * s;
+    const float gap = 10.0f * s;
+    const float lineGap = 4.0f * s;
+    const float wrap = width - padX * 2.0f;
+    float total = 0.0f;
+    for (const BuildHelp& help : m_PlaceWarnings)
+    {
+        const std::string& what = help.whatShown.empty() ? help.what : help.whatShown;
+        const std::string& todo = help.todoShown.empty() ? help.todo : help.todoShown;
+        const float whatH = ImGui::CalcTextSize(what.c_str(), nullptr, false, wrap).y;
+        const float todoH = ImGui::CalcTextSize(todo.c_str(), nullptr, false, wrap).y;
+        const float cardH = padY * 2.0f + whatH + lineGap + todoH;
+        if (draw)
+        {
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            const ImVec2 at = ImGui::GetCursorScreenPos();
+            dl->AddRectFilled(at, ImVec2(at.x + width, at.y + cardH), ImGui::GetColorU32(Palette::Panel));
+            dl->AddRect(at, ImVec2(at.x + width, at.y + cardH), ImGui::GetColorU32(Palette::Line2));
+            dl->AddRectFilled(at, ImVec2(at.x + 3.0f * s, at.y + cardH), ImGui::GetColorU32(Palette::Amber));
+            dl->AddText(nullptr, 0.0f, ImVec2(at.x + padX, at.y + padY), ImGui::GetColorU32(Palette::Amber),
+                        what.c_str(), nullptr, wrap);
+            dl->AddText(nullptr, 0.0f, ImVec2(at.x + padX, at.y + padY + whatH + lineGap),
+                        ImGui::GetColorU32(Palette::Fg), todo.c_str(), nullptr, wrap);
+            ImGui::Dummy(ImVec2(width, cardH + gap));
+        }
+        total += cardH + gap;
+    }
+    if (draw)
+    {
+        ImGui::Dummy(ImVec2(0.0f, 8.0f * s));
+    }
+    return total + 8.0f * s + ImGui::GetStyle().ItemSpacing.y * static_cast<float>(m_PlaceWarnings.size() + 1);
 }
 
 void ProjectManagerScreen::DrawUpdateBanner()

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "services/BuildHelp.h"
+
 #include <string>
 #include <vector>
 
@@ -61,6 +63,12 @@ private:
 
     std::string m_PendingOpen;
     std::string m_Error;  // shown under the list (bad import, etc.)
+
+    // What about where the editor runs from will keep every build from
+    // working (started from inside the ZIP, a folder the tools cannot
+    // read). Shown above the list, before a project is chosen.
+    std::vector<BuildHelp> m_PlaceWarnings;
+    float DrawPlaceWarnings(float width, bool draw);
 };
 
 }  // namespace DekiEditor

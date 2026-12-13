@@ -375,6 +375,18 @@ public:
     /// with "default" reported as "all". Empty if the file is missing or has
     /// no dependencies.
     virtual std::vector<std::string> GetPackageSupportedPlatforms(const std::string& metadataPath) const { return {}; }
+
+    // ========================================================================
+    // Where it can build
+    // ========================================================================
+
+    /// Whether this backend's tools build a project under a folder named in
+    /// any language. On Windows most compilers take paths in the system's
+    /// code page, so letters outside it (Greek on a Western Windows) reach
+    /// them as question marks. False, the default, makes the editor say so
+    /// before the build starts instead of letting it fail far inside the
+    /// toolchain. True only for a backend whose every tool was seen to work.
+    virtual bool BuildsInAnyFolder() const { return false; }
 };
 
 }  // namespace DekiEditor

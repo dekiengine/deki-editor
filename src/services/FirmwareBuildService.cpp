@@ -8,6 +8,7 @@
 #include <deki-editor/build/TargetBuilder.h>
 #include "EditorApp.h"
 #include "panels/PackageManagerPanel.h"
+#include "services/BuildHelp.h"
 #include "services/AssetExporter.h"
 #include "services/ExportTarget.h"
 #include <deki-editor/FeatureResolver.h>
@@ -557,6 +558,13 @@ FirmwareOpResult FirmwareBuildService::PrepareBuild(const std::string& projectPa
     {
         return Failure("Toolchain not installed for '" + platform.id + "': " + builder.GetToolchainStatus() +
                        ". Install it with --install-toolchain or the Build Panel.");
+    }
+
+    // Said now: such a build fails a minute in, on a path full of question marks.
+    if (const BuildHelp place = CheckDevicePlace(projectPath, builder.GetName(), builder.BuildsInAnyFolder());
+        !place.Empty())
+    {
+        return Failure(place.Line());
     }
 
     // The builder must learn its platform before the export below.

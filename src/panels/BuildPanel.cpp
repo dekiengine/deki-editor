@@ -16,7 +16,10 @@
 #include <deki-editor/build/BuilderRegistry.h>
 #include <deki-editor/build/TargetBuilder.h>
 #include "services/AssetExporter.h"
+#include "services/BuildHelp.h"
 #include "services/BuildProblems.h"
+#include "widgets/Toast.h"
+#include <deki-editor/EditorPaths.h>
 #include "services/FirmwareBuildService.h"
 #include <deki-editor/FeatureResolver.h>
 #include <deki/ScreenScale.h>
@@ -519,6 +522,62 @@ void BuildPanel::DrawDeployTarget()
     }
 }
 
+namespace
+{
+
+// What a device build or a deploy printed, kept to explain a failure: the
+// compiler's first problem, and the output's start and end (the first error
+// is near the start, the reason a link or an upload failed at the end).
+struct BuildProblemLog
+{
+    std::mutex mutex;
+    std::string first;
+    int count = 0;
+    std::string output;
+
+    void Keep(const std::string& line)
+    {
+        static constexpr size_t kHead = 96 * 1024;
+        static constexpr size_t kTail = 96 * 1024;
+        if (output.size() > kHead + kTail * 2)
+        {
+            output.erase(kHead, output.size() - kHead - kTail);
+        }
+        output += line;
+        output += '\n';
+    }
+};
+
+// A failed device build or deploy, said in plain words: in the Activity
+// panel, where its output is, and in a notice unless it is an error in the
+// project's own code. `fallback` is what the builder itself gave as the
+// reason, used when there is nothing better to say.
+void ReportFailure(const std::string& process, BuildKind kind, const std::string& projectPath,
+                   const std::string& output, const std::string& fallback)
+{
+    BuildPlace place{ projectPath, EditorPaths::GetExecutableDir() };
+    // A board's own tools are not the editor's: nothing says they read a
+    // folder name in any language, so the folder check stays on.
+    place.kind = kind;
+    const BuildHelp help = ExplainBuildFailure(output, place);
+    if (help.Empty())
+    {
+        ActivityPanel::FailProcess(process, fallback);
+        return;
+    }
+    ActivityPanel::LogError(process, help.ShownLine());
+    ActivityPanel::FailProcess(process, help.whatShown.empty() ? help.what : help.whatShown);
+    if (!help.ownCode)
+    {
+        char title[96];
+        snprintf(title, sizeof(title), Tr("%s failed"), process.c_str());
+        Toast::Push(Toast::Level::Error, kind == BuildKind::Deploy ? title : Tr("The build failed"), help.ShownLine(),
+                    30.0f);
+    }
+}
+
+}  // namespace
+
 void BuildPanel::StartBuild()
 {
     if (!m_App->GetProject())
@@ -536,8 +595,21 @@ void BuildPanel::StartBuild()
     // builder and a null platform are the same failure.
     if (!builder || !platform)
     {
-        ActivityPanel::LogError("Build", "No builder available for this platform.");
-        ActivityPanel::FailProcess("Build", "No builder available");
+        ActivityPanel::LogError("Build", Tr("The required package is not installed"));
+        ActivityPanel::FailProcess("Build", Tr("The required package is not installed"));
+        m_DeployAfterBuild = false;
+        return;
+    }
+
+    // The same check PrepareBuild makes, made here to say it in the editor's
+    // language and as a notice.
+    if (const BuildHelp place =
+            CheckDevicePlace(m_App->GetProject()->GetPath(), builder->GetName(), builder->BuildsInAnyFolder());
+        !place.Empty())
+    {
+        ActivityPanel::LogError("Build", place.ShownLine());
+        ActivityPanel::FailProcess("Build", place.whatShown.empty() ? place.what : place.whatShown);
+        Toast::Push(Toast::Level::Error, Tr("This platform cannot build here"), place.ShownLine(), 30.0f);
         m_DeployAfterBuild = false;
         return;
     }
@@ -580,24 +652,19 @@ void BuildPanel::StartBuild()
     ActivityPanel::SetCancelCallback("Build", [builder]() { builder->Cancel(); });
     // The compiler's first error, to say when the build fails: "exit code 2"
     // tells nobody what to fix, and the error is far up the log by then.
-    struct Problems
-    {
-        std::mutex mutex;
-        std::string first;
-        int count = 0;
-    };
-    auto problems = std::make_shared<Problems>();
+    auto problems = std::make_shared<BuildProblemLog>();
+    const std::string projectPath = m_App->GetProject()->GetPath();
     builder->Build(
-        m_App->GetProject()->GetPath(),
+        projectPath,
         [problems](const std::string& line, bool isError)
         {
-            if (IsBuildProblem(line))
             {
                 std::lock_guard<std::mutex> lock(problems->mutex);
-                if (problems->count++ == 0)
+                if (IsBuildProblem(line) && problems->count++ == 0)
                 {
                     problems->first = ShortBuildProblem(line);
                 }
+                problems->Keep(line);
             }
             if (isError)
             {
@@ -608,7 +675,7 @@ void BuildPanel::StartBuild()
                 ActivityPanel::Log("Build", line);
             }
         },
-        [this, problems](const BuildProgress& progress)
+        [this, problems, projectPath](const BuildProgress& progress)
         {
             m_IsBuilding = (progress.state == BuildState::Building);
             m_BuildProgress = progress.progress;
@@ -626,6 +693,7 @@ void BuildPanel::StartBuild()
             {
                 m_DeployAfterBuild = false;
                 std::string why = progress.error;
+                std::string output;
                 {
                     std::lock_guard<std::mutex> lock(problems->mutex);
                     if (problems->count > 0)
@@ -636,8 +704,9 @@ void BuildPanel::StartBuild()
                             why += " (and " + std::to_string(problems->count - 1) + " more in the log)";
                         }
                     }
+                    output = problems->output;
                 }
-                ActivityPanel::FailProcess("Build", why);
+                ReportFailure("Build", BuildKind::Device, projectPath, output + "\n" + progress.error, why);
             }
         });
 }
@@ -674,17 +743,24 @@ void BuildPanel::StartDeploy()
         if (!builder->IsToolchainInstalled())
         {
             ActivityPanel::LogError(verb, builder->GetToolchainStatus());
-            ActivityPanel::FailProcess(verb, "Toolchain not installed");
+            ActivityPanel::FailProcess(verb, Tr("The tools this board needs are not installed. Install them from "
+                                                "the Build panel."));
         }
         else
         {
             ActivityPanel::Log(verb, m_SelectedDeployTarget.empty() ? verb + "..."
                                                                     : verb + " -> " + m_SelectedDeployTarget + "...");
             ActivityPanel::SetCancelCallback(verb, [builder]() { builder->Cancel(); });
+            auto problems = std::make_shared<BuildProblemLog>();
+            const std::string projectPath = m_App->GetProject()->GetPath();
             builder->Deploy(
-                m_App->GetProject()->GetPath(), m_SelectedDeployTarget,
-                [verb](const std::string& line, bool isError)
+                projectPath, m_SelectedDeployTarget,
+                [verb, problems](const std::string& line, bool isError)
                 {
+                    {
+                        std::lock_guard<std::mutex> lock(problems->mutex);
+                        problems->Keep(line);
+                    }
                     if (isError)
                     {
                         ActivityPanel::LogError(verb, line);
@@ -694,7 +770,7 @@ void BuildPanel::StartDeploy()
                         ActivityPanel::Log(verb, line);
                     }
                 },
-                [this, verb](const BuildProgress& progress)
+                [this, verb, problems, projectPath](const BuildProgress& progress)
                 {
                     m_IsUploading = (progress.state == BuildState::Deploying);
                     m_BuildProgress = progress.progress;
@@ -705,7 +781,13 @@ void BuildPanel::StartDeploy()
                     }
                     else if (progress.state == BuildState::Failed)
                     {
-                        ActivityPanel::FailProcess(verb, progress.error);
+                        std::string output;
+                        {
+                            std::lock_guard<std::mutex> lock(problems->mutex);
+                            output = problems->output;
+                        }
+                        ReportFailure(verb, BuildKind::Deploy, projectPath, output + "\n" + progress.error,
+                                      progress.error);
                     }
                 });
         }
@@ -950,7 +1032,26 @@ void BuildPanel::DrawToolchainStatusSummary()
     ITargetBuilder* builder = BuilderRegistry::Instance().GetBuilderForPlatform(*platform);
     if (!builder)
     {
-        ImGui::TextColored(Palette::Red, "%s", Tr("No builder for this platform family"));
+        // What builds a platform comes from a package. Say which of the two
+        // usual reasons applies, and what to do about it.
+        const bool failed = BuilderRegistry::Instance().PackagesFailedToBuild();
+        ImGui::TextColored(Palette::Red, "%s",
+                           failed ? Tr("The required package did not build")
+                                  : Tr("The required package is not installed"));
+        BeginPropertyRow("");
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+        if (failed)
+        {
+            ImGui::TextWrapped("%s", Tr("Fix the error shown in the Console, then build again."));
+        }
+        else
+        {
+            char text[320];
+            snprintf(text, sizeof(text), Tr("Install the package that builds '%s' platforms in the Package Manager."),
+                     platform->framework.empty() ? platform->family.c_str() : platform->framework.c_str());
+            ImGui::TextWrapped("%s", text);
+        }
+        ImGui::PopStyleColor();
         return;
     }
 

@@ -365,11 +365,30 @@ std::string QuoteWindowsArgument(const std::string& arg)
     return out;
 }
 
+// UTF-8 to the wide text Windows takes.
+std::wstring WideOf(const std::string& utf8)
+{
+    if (utf8.empty())
+    {
+        return {};
+    }
+    const int size = static_cast<int>(utf8.size());
+    const int length = MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, nullptr, 0);
+    std::wstring wide(static_cast<size_t>(length > 0 ? length : 0), L'\0');
+    if (length > 0)
+    {
+        MultiByteToWideChar(CP_UTF8, 0, utf8.data(), size, wide.data(), length);
+    }
+    return wide;
+}
+
 // Runs an argument vector without a window, captures stdout, and kills it
 // after `timeoutMs`. Returns the exit code, or -1 when it could not start or
 // timed out. No shell is involved: the command line is built with
-// QuoteWindowsArgument and parsed back by the child's C runtime.
-int RunProcessCaptureWindows(const std::vector<std::string>& args, std::string& out, DWORD timeoutMs)
+// QuoteWindowsArgument and parsed back by the child's C runtime. The child
+// starts in `workingDir` when that is given.
+int RunProcessCaptureWindows(const std::vector<std::string>& args, std::string& out, DWORD timeoutMs,
+                             const std::string& workingDir = {})
 {
     out.clear();
     if (args.empty())
@@ -404,7 +423,7 @@ int RunProcessCaptureWindows(const std::vector<std::string>& args, std::string& 
     }
     SetHandleInformation(readPipe, HANDLE_FLAG_INHERIT, 0);
 
-    STARTUPINFOA si;
+    STARTUPINFOW si;
     ZeroMemory(&si, sizeof(si));
     si.cb = sizeof(si);
     si.dwFlags = STARTF_USESHOWWINDOW | STARTF_USESTDHANDLES;
@@ -415,10 +434,12 @@ int RunProcessCaptureWindows(const std::vector<std::string>& args, std::string& 
 
     PROCESS_INFORMATION pi;
     ZeroMemory(&pi, sizeof(pi));
-    std::vector<char> cmdBuf(command.begin(), command.end());
-    cmdBuf.push_back('\0');
-    const BOOL started =
-        CreateProcessA(nullptr, cmdBuf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr, nullptr, &si, &pi);
+    // The wide call: the command and the folder are UTF-8 here, and a path
+    // in any language has to reach the child whole.
+    std::wstring cmdBuf = WideOf(command);
+    const std::wstring startIn = WideOf(workingDir);
+    const BOOL started = CreateProcessW(nullptr, cmdBuf.data(), nullptr, nullptr, TRUE, CREATE_NO_WINDOW, nullptr,
+                                        startIn.empty() ? nullptr : startIn.c_str(), &si, &pi);
     CloseHandle(writePipe);
     if (!started)
     {
@@ -899,11 +920,57 @@ bool EditorHttpUtils::IsSafeArchiveEntry(const std::string& entry)
     return true;
 }
 
+#ifdef _WIN32
+// Windows' tar.exe opens a path through its own code page, so one with
+// letters outside it (a project in a folder named in Greek on a Western
+// Windows) cannot be opened by its full path. It is run from the archive's
+// folder instead and given the archive's bare name, and any other path
+// relative to that folder.
+struct TarPlace
+{
+    // The folder tar starts in: the archive's.
+    std::string startIn;
+    // The archive, as tar is given it.
+    std::string archive;
+
+    // `path` as tar is given it: relative to startIn where that can be said,
+    // else as it is.
+    std::string Relative(const std::string& path) const
+    {
+        namespace fs = std::filesystem;
+        std::error_code ec;
+        const fs::path relative = fs::relative(fs::path(std::u8string(path.begin(), path.end())),
+                                               fs::path(std::u8string(startIn.begin(), startIn.end())), ec);
+        if (ec || relative.empty())
+        {
+            return path;
+        }
+        const std::u8string text = relative.u8string();
+        return std::string(text.begin(), text.end());
+    }
+};
+
+TarPlace PlaceForTar(const std::string& zipPath)
+{
+    namespace fs = std::filesystem;
+    const fs::path zip(std::u8string(zipPath.begin(), zipPath.end()));
+    if (!zip.has_parent_path() || !zip.has_filename())
+    {
+        return { {}, zipPath };
+    }
+    const std::u8string folder = zip.parent_path().u8string();
+    const std::u8string name = zip.filename().u8string();
+    return { std::string(folder.begin(), folder.end()), std::string(name.begin(), name.end()) };
+}
+#endif
+
 bool EditorHttpUtils::ZipEntriesAreSafe(const std::string& zipPath, std::string& reason)
 {
     std::string listing;
 #ifdef _WIN32
-    const int rc = RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tf", zipPath }, listing, 60u * 1000u);
+    const TarPlace place = PlaceForTar(zipPath);
+    const int rc = RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tf", place.archive }, listing,
+                                            60u * 1000u, place.startIn);
 #else
     const int rc = RunProcessCapture({ "unzip", "-Z1", "--", zipPath }, listing);
 #endif
@@ -1394,8 +1461,11 @@ bool EditorHttpUtils::ExtractZip(const std::string& zipPath, const std::string& 
     {
         std::string names, verbose;
         const DWORD kListTimeoutMs = 60u * 1000u;
-        if (RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tf", zipPath }, names, kListTimeoutMs) != 0 ||
-            RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tvf", zipPath }, verbose, kListTimeoutMs) != 0)
+        const TarPlace place = PlaceForTar(zipPath);
+        if (RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tf", place.archive }, names, kListTimeoutMs,
+                                     place.startIn) != 0 ||
+            RunProcessCaptureWindows({ WindowsSystemTool("tar.exe"), "-tvf", place.archive }, verbose, kListTimeoutMs,
+                                     place.startIn) != 0)
         {
             return fail("could not list " + zipPath);
         }
@@ -1440,15 +1510,17 @@ bool EditorHttpUtils::ExtractZip(const std::string& zipPath, const std::string& 
         }
     }
 
-    std::vector<std::string> args = { WindowsSystemTool("tar.exe"), "-xf", zipPath, "-C", destDir };
+    const TarPlace place = PlaceForTar(zipPath);
+    std::vector<std::string> args = { WindowsSystemTool("tar.exe"), "-xf", place.archive, "-C",
+                                      place.Relative(destDir) };
     if (!excludeFile.empty())
     {
         args.push_back("-X");
-        args.push_back(excludeFile);
+        args.push_back(place.Relative(excludeFile));
     }
     std::string output;
     const DWORD kUnzipTimeoutMs = 10u * 60u * 1000u;
-    const int rc = RunProcessCaptureWindows(args, output, kUnzipTimeoutMs);
+    const int rc = RunProcessCaptureWindows(args, output, kUnzipTimeoutMs, place.startIn);
     if (!excludeFile.empty())
     {
         std::filesystem::remove(excludeFile, ec);

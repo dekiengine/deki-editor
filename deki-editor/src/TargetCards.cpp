@@ -182,7 +182,7 @@ bool TargetOverrideCombo(const char* id, float width, const char* preview, bool 
     bool changed = false;
     if (open)
     {
-        if (ImGui::Selectable(defaultLabel.c_str(), fromDefault, ImGuiSelectableFlags_SpanAvailWidth) && !fromDefault)
+        if (SchematicComboRow(defaultLabel.c_str(), fromDefault) && !fromDefault)
         {
             index = firstIndex - 1;
             changed = true;
@@ -190,14 +190,10 @@ bool TargetOverrideCombo(const char* id, float width, const char* preview, bool 
         for (int i = firstIndex; i < count; ++i)
         {
             const bool selected = !fromDefault && i == index;
-            if (ImGui::Selectable(Tr(label(i)), selected, ImGuiSelectableFlags_SpanAvailWidth) && !selected)
+            if (SchematicComboRow(Tr(label(i)), selected) && !selected)
             {
                 index = i;
                 changed = true;
-            }
-            if (selected)
-            {
-                ImGui::SetItemDefaultFocus();
             }
         }
         SchematicEndCombo();

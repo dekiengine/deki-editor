@@ -53,7 +53,10 @@
     "Replace this platform with the package's version.": "このプラットフォームをパッケージの版で置き換えます。",
     "Status": "状態",
     "Select a platform": "プラットフォームを選択してください",
-    "No builder for this platform family": "このプラットフォームファミリーのビルダーがありません",
+    "The required package is not installed": "必要なパッケージがインストールされていません",
+    "The required package did not build": "必要なパッケージをビルドできませんでした",
+    "Fix the error shown in the Console, then build again.": "コンソールに表示されたエラーを修正してから、もう一度ビルドしてください。",
+    "Install the package that builds '%s' platforms in the Package Manager.": "'%s' プラットフォームをビルドするパッケージをパッケージマネージャーでインストールしてください。",
     "Ready": "準備完了",
     "Not installed": "未インストール",
     "Open Platform Manager": "プラットフォームマネージャーを開く",
@@ -272,5 +275,6 @@
     "Left out: your choice": "省かれます: 自分で選択",
     "Not used, so left out": "未使用のため省かれます",
     "Needs %s": "%s が必要",
-    "Needs %s, which is not installed": "%s が必要ですが、インストールされていません"
+    "Needs %s, which is not installed": "%s が必要ですが、インストールされていません",
+    "This platform cannot build here": "このプラットフォームはここではビルドできません"
 }

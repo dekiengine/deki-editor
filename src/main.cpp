@@ -113,7 +113,9 @@ int main(int argc, char* argv[])
     // the URL (with its session token) a client needs, so it wants a console
     // too.
     const bool headless = DekiEditor::HasCommand(cli);
-    DekiEditor::CrashHandler::SetHeadless(headless);
+    // Saving a problem report shows no crash dialog of its own either: the
+    // crash dialog is what runs it, and one that crashed would run another.
+    DekiEditor::CrashHandler::SetHeadless(headless || cli.problemReport);
     if (headless || cli.help || cli.version || cli.problemReport || cli.mcp || !parsed)
     {
         DekiEditor::AttachParentConsole();

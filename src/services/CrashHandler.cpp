@@ -3,6 +3,7 @@
 #include "FaultGuard.h"
 #include "TouchInput.h"
 #endif
+#include <deki-editor/EditorDLL.h>
 #include <deki-editor/EditorTheme.h>
 #include <SDL3/SDL.h>
 #include "imgui.h"
@@ -14,11 +15,14 @@
 #include <cstring>
 #include <ctime>
 #include <string>
+#include <vector>
 #include <functional>
 #include <filesystem>
 #include <exception>
 #include <chrono>
+#include <atomic>
 #include <mutex>
+#include <thread>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -58,6 +62,7 @@ namespace DekiEditor
 
 static std::function<void()> s_PreCrashCallback;
 static std::string s_RecoveryMessage;
+static std::string s_ProjectPath;
 static std::string s_LastDumpPath;
 static const char* s_PlayModePhase = nullptr;
 static const char* s_PlayModeSceneName = nullptr;
@@ -78,6 +83,11 @@ void CrashHandler::SetPreCrashCallback(std::function<void()> callback)
 void CrashHandler::SetRecoveryMessage(const std::string& message)
 {
     s_RecoveryMessage = message;
+}
+
+void CrashHandler::SetProjectPath(const std::string& projectPath)
+{
+    s_ProjectPath = projectPath;
 }
 
 std::string CrashHandler::GetLastDumpPath()
@@ -192,6 +202,72 @@ static std::string GetTimestampedDumpPath(const char* extension)
     return filename;
 }
 
+// The Problem Report a crash saves, for the dialog to name.
+struct CrashReport
+{
+    std::atomic<bool> done{ false };
+    // The zip's path; empty when it could not be saved. Read once `done`.
+    std::string zipPath;
+};
+
+// Saves a Problem Report by running the editor once more with
+// --problem-report: a new process, since this one has just crashed and is
+// not to be trusted with collecting files. Its last line names the zip.
+static void SaveCrashReport(CrashReport* report)
+{
+    const std::string exe = GetBaseDirPath() +
+#ifdef _WIN32
+                            "DekiEditor.exe";
+#else
+                            "DekiEditor";
+#endif
+    const char* args[4] = { exe.c_str(), "--problem-report", nullptr, nullptr };
+    if (!s_ProjectPath.empty())
+    {
+        args[2] = s_ProjectPath.c_str();
+    }
+    if (SDL_Process* process = SDL_CreateProcess(args, true))
+    {
+        size_t size = 0;
+        int exitCode = 1;
+        if (void* output = SDL_ReadProcess(process, &size, &exitCode))
+        {
+            static const std::string marker = "Problem report saved: ";
+            const std::string text(static_cast<const char*>(output), size);
+            const size_t at = text.rfind(marker);
+            if (exitCode == 0 && at != std::string::npos)
+            {
+                const size_t start = at + marker.size();
+                const size_t end = text.find_first_of("\r\n", start);
+                report->zipPath = text.substr(start, end == std::string::npos ? end : end - start);
+            }
+            SDL_free(output);
+        }
+        SDL_DestroyProcess(process);
+    }
+    report->done = true;
+}
+
+// Opens the folder `path` is in (or `path` itself, a folder) in the file manager.
+static void OpenFolderOf(const std::string& path, bool isFolder)
+{
+    std::string folder = path;
+    if (!isFolder)
+    {
+        const size_t slash = folder.find_last_of("/\\");
+        folder = slash == std::string::npos ? std::string(".") : folder.substr(0, slash);
+    }
+    std::string url = "file:///" + folder;
+    for (char& c : url)
+    {
+        if (c == '\\')
+        {
+            c = '/';
+        }
+    }
+    SDL_OpenURL(url.c_str());
+}
+
 static void ShowCrashDialog(const std::string& title, const std::string& callstack)
 {
     std::string logPath = GetCrashLogPath();
@@ -233,7 +309,7 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
     }
 
     SDL_Window* crashWindow =
-        SDL_CreateWindow(title.c_str(), static_cast<int>(700 * preDpiScale), static_cast<int>(500 * preDpiScale), 0);
+        SDL_CreateWindow("Deki Editor", static_cast<int>(720 * preDpiScale), static_cast<int>(520 * preDpiScale), 0);
 
     if (!crashWindow)
     {
@@ -273,8 +349,40 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
     ImGui::GetStyle().FontSizeBase = 13.0f;
     ImGui::GetStyle().FontScaleMain = 1.0f;
     ImGui::GetStyle().FontScaleDpi = dpiScale;  // Initial DPI scale (auto-DPI only updates on monitor change)
-    ImGui::StyleColorsDark();
-    ImGui::GetStyle().ScaleAllSizes(dpiScale);
+    // The editor's own colours, spacing and corners, so the dialog reads as
+    // part of it. The theme is in the editor's library, which keeps its own
+    // note of the ImGui context: it is pointed at this one for the call, and
+    // back at the editor's after.
+    Deki::SetImGuiContext(crashCtx);
+    DekiEditor::SetupEditorTheme(dpiScale);
+    Deki::SetImGuiContext(prevCtx);
+
+    // The editor's fonts, loaded into this context's own atlas: the editor's
+    // font objects belong to its context and cannot be drawn with here. A
+    // file that is missing leaves ImGui's built-in font in its place.
+    ImFont* fontBody = nullptr;
+    ImFont* fontMono = nullptr;
+    ImFont* fontTitle = nullptr;
+    {
+        const std::string fontDir = GetBaseDirPath() + "resources/fonts/";
+        auto load = [&](const char* file, float px) -> ImFont*
+        {
+            const std::string path = fontDir + file;
+            std::error_code ec;
+            if (!std::filesystem::exists(path, ec))
+            {
+                return nullptr;
+            }
+            return io.Fonts->AddFontFromFileTTF(path.c_str(), px);
+        };
+        fontBody = load("Inter-Regular.ttf", 13.0f);
+        fontMono = load("JetBrainsMono-Regular.ttf", 12.0f);
+        fontTitle = load("SpaceGrotesk-Medium.ttf", 20.0f);
+        if (fontBody)
+        {
+            io.FontDefault = fontBody;
+        }
+    }
 
     std::string fullText = callstack + "\nCrash log: " + logPath;
     if (!s_LastDumpPath.empty())
@@ -303,7 +411,9 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
         return;
     }
 
-    bool copied = false;
+    // Saved while the dialog is already up: collecting it takes a moment.
+    CrashReport report;
+    std::thread reportThread(SaveCrashReport, &report);
 
     bool running = true;
     while (running)
@@ -328,50 +438,99 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
 
         ImGui::SetNextWindowPos(ImVec2(0, 0));
         ImGui::SetNextWindowSize(io.DisplaySize);
+        const ImGuiStyle& style = ImGui::GetStyle();
+        ImGui::PushStyleColor(ImGuiCol_WindowBg, DekiEditor::Palette::Bg);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(20.0f * dpiScale, 18.0f * dpiScale));
         ImGui::Begin("##CrashDialog", nullptr,
                      ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                          ImGuiWindowFlags_NoCollapse);
 
-        ImGui::TextColored(DekiEditor::Palette::Red, "Deki Editor has crashed");
+        // A red bar down the left of the heading, as the Console marks an
+        // error, then what happened in plain words before any detail.
+        const ImVec2 headingAt = ImGui::GetCursorScreenPos();
+        ImGui::Indent(14.0f * dpiScale);
+        if (fontTitle)
+        {
+            ImGui::PushFont(fontTitle, 20.0f);
+        }
+        ImGui::TextColored(DekiEditor::Palette::Fg, "Deki Editor stopped working");
+        if (fontTitle)
+        {
+            ImGui::PopFont();
+        }
         if (!s_RecoveryMessage.empty())
         {
-            ImGui::SameLine();
-            ImGui::TextColored(DekiEditor::Palette::Green, " - %s", s_RecoveryMessage.c_str());
+            ImGui::TextColored(DekiEditor::Palette::Green, "%s", s_RecoveryMessage.c_str());
         }
-        ImGui::Separator();
-        ImGui::Spacing();
-
-        ImGui::TextWrapped("%s", title.c_str());
-        if (!s_LastDumpPath.empty())
+        ImGui::PushStyleColor(ImGuiCol_Text, DekiEditor::Palette::Dim);
+        ImGui::TextWrapped("Something went wrong inside the editor and it has to close.");
+        ImGui::PopStyleColor();
+        // What to send, once it is there: one file, named.
+        if (!report.done)
         {
-            ImGui::Spacing();
-            ImGui::TextColored(DekiEditor::Palette::Accent, "Dump saved: %s", s_LastDumpPath.c_str());
+            ImGui::TextColored(DekiEditor::Palette::Dim, "Saving a problem report...");
         }
-        ImGui::Spacing();
+        else if (!report.zipPath.empty())
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, DekiEditor::Palette::Fg);
+            ImGui::TextWrapped("A problem report was saved. Send this file to help fix it: %s", report.zipPath.c_str());
+            ImGui::PopStyleColor();
+        }
+        else
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, DekiEditor::Palette::Amber);
+            ImGui::TextWrapped("A problem report could not be saved. Send the files in the crash folder instead.");
+            ImGui::PopStyleColor();
+        }
+        ImGui::Unindent(14.0f * dpiScale);
+        ImGui::GetWindowDrawList()->AddRectFilled(
+            headingAt, ImVec2(headingAt.x + 3.0f * dpiScale, ImGui::GetCursorScreenPos().y - style.ItemSpacing.y),
+            ImGui::ColorConvertFloat4ToU32(DekiEditor::Palette::Red));
+        ImGui::Dummy(ImVec2(0.0f, 6.0f * dpiScale));
 
-        float buttonAreaHeight = ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y;
+        ImGui::TextColored(DekiEditor::Palette::Dim, "DETAILS");
+        ImGui::PushStyleColor(ImGuiCol_Text, DekiEditor::Palette::Red);
+        ImGui::TextWrapped("%s", title.c_str());
+        ImGui::PopStyleColor();
+
+        const float buttonAreaHeight = ImGui::GetFrameHeightWithSpacing() + style.ItemSpacing.y;
+        if (fontMono)
+        {
+            ImGui::PushFont(fontMono, 12.0f);
+        }
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, DekiEditor::Palette::Bg3);
         ImGui::InputTextMultiline("##callstack", fullText.data(), fullText.size() + 1, ImVec2(-1, -buttonAreaHeight),
                                   ImGuiInputTextFlags_ReadOnly);
+        ImGui::PopStyleColor();
+        if (fontMono)
+        {
+            ImGui::PopFont();
+        }
 
-        if (ImGui::Button("Copy to Clipboard"))
+        // The one thing to do next is the accent button; the rest are plain.
+        ImGui::PushStyleColor(ImGuiCol_Button, DekiEditor::Palette::Accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, DekiEditor::Palette::Accent);
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, DekiEditor::Palette::AccentDim);
+        ImGui::PushStyleColor(ImGuiCol_Text, DekiEditor::Palette::Bg);
+        const bool saved = report.done && !report.zipPath.empty();
+        ImGui::BeginDisabled(!report.done);
+        if (ImGui::Button(saved || !report.done ? "Show the report" : "Open the crash folder"))
         {
-            SDL_SetClipboardText(fullText.c_str());
-            copied = true;
+            OpenFolderOf(saved ? report.zipPath : GetCrashDirPath(), !saved);
         }
+        ImGui::EndDisabled();
+        ImGui::PopStyleColor(4);
+        const float closeButtonWidth = ImGui::CalcTextSize("Close").x + style.FramePadding.x * 2.0f;
         ImGui::SameLine();
-        if (copied)
-        {
-            ImGui::TextColored(DekiEditor::Palette::Green, "Copied!");
-            ImGui::SameLine();
-        }
-        float closeButtonWidth = 80.0f;
-        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - closeButtonWidth - ImGui::GetStyle().WindowPadding.x);
-        if (ImGui::Button("Close", ImVec2(closeButtonWidth, 0)))
+        ImGui::SetCursorPosX(ImGui::GetWindowWidth() - closeButtonWidth - style.WindowPadding.x);
+        if (ImGui::Button("Close"))
         {
             running = false;
         }
 
         ImGui::End();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
 
         ImGui::Render();
         SDL_GPUCommandBuffer* commands = SDL_AcquireGPUCommandBuffer(device);
@@ -382,7 +541,8 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
             ImGui_ImplSDLGPU3_PrepareDrawData(ImGui::GetDrawData(), commands);
             SDL_GPUColorTargetInfo color{};
             color.texture = target;
-            color.clear_color = SDL_FColor{ 0.15f, 0.15f, 0.15f, 1.0f };
+            color.clear_color =
+                SDL_FColor{ DekiEditor::Palette::Bg.x, DekiEditor::Palette::Bg.y, DekiEditor::Palette::Bg.z, 1.0f };
             color.load_op = SDL_GPU_LOADOP_CLEAR;
             color.store_op = SDL_GPU_STOREOP_STORE;
             SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &color, 1, nullptr);
@@ -395,6 +555,9 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
         }
         SDL_SubmitGPUCommandBuffer(commands);
     }
+
+    // Closed before the report is done: it is still wanted, so wait for it.
+    reportThread.join();
 
     SDL_WaitForGPUIdle(device);
     ImGui_ImplSDLGPU3_Shutdown();

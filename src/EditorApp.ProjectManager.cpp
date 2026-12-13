@@ -215,6 +215,7 @@ bool EditorApp::OpenProject(const std::string& path)
     if (!m_Headless)
     {
         m_ProjectChecks = RunProjectChecks(path);
+        CrashHandler::SetProjectPath(path);
         m_ProjectChecksExpanded.clear();
         m_ProjectChecksDialog = false;
         // A notice, not a dialog in the way: the list is opened from the
@@ -410,8 +411,14 @@ bool EditorApp::OpenProject(const std::string& path)
         {
             // Once: the log line is what the Console shows. The toast's title
             // is short, because a title does not wrap; the words go in its body.
-            DEKI_LOG_ERROR("This project may not build. %s", help.Line().c_str());
-            Toast::Push(Toast::Level::Warning, Tr("This project may not build"), help.Line(), 30.0f);
+            // In the editor's language on screen; the English goes to the
+            // log file as well, for whoever reads a Problem Report.
+            DEKI_LOG_ERROR("%s %s", Tr("This project may not build."), help.ShownLine().c_str());
+            if (help.ShownLine() != help.Line())
+            {
+                DEKI_LOG_EDITOR("This project may not build. %s", help.Line().c_str());
+            }
+            Toast::Push(Toast::Level::Warning, Tr("This project may not build"), help.ShownLine(), 30.0f);
         }
 
         std::vector<Prerequisite> prereqs;
@@ -1116,6 +1123,7 @@ void EditorApp::CloseProject()
 
     m_ProjectChecksDialog = false;
     m_ProjectChecks.clear();
+    CrashHandler::SetProjectPath("");
     m_ProjectChecksExpanded.clear();
 
     // A build still running for this project would otherwise finish - and

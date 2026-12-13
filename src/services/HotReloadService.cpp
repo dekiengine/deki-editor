@@ -1953,8 +1953,11 @@ void HotReloadService::FinishBuild()
                 continue;
             }
             std::string tail = step.output.size() > 600 ? step.output.substr(step.output.size() - 600) : step.output;
-            DEKI_LOG_ERROR("HotReload: step '%s' failed (exit %d):\n%s", step.phase.c_str(), step.exitCode,
-                           tail.c_str());
+            // At the editor's level: kept in the log file and the Problem
+            // Report, out of the Console, where the sentence below and the
+            // compiler's own lines say it.
+            DEKI_LOG_EDITOR("HotReload: step '%s' failed (exit %d):\n%s", step.phase.c_str(), step.exitCode,
+                            tail.c_str());
         }
         for (const ActiveBuild::Step& step : b.steps)
         {
@@ -2002,10 +2005,21 @@ void HotReloadService::FinishBuild()
         if (!help.Empty())
         {
             // Said once in the Console, which shows the log, and once in a
-            // toast, since the Console's last lines are the compiler's.
-            DEKI_LOG_ERROR("Build failed: %s", help.Line().c_str());
+            // toast, since the Console's last lines are the compiler's. No
+            // toast for an error in the project's own code: its author is
+            // typing it, and the Console and the status bar already say so.
+            // In the editor's language on screen; the English goes to the
+            // log file as well, and to the tools that read the errors.
+            DEKI_LOG_ERROR("%s %s", Tr("Build failed:"), help.ShownLine().c_str());
+            if (help.ShownLine() != help.Line())
+            {
+                DEKI_LOG_EDITOR("Build failed: %s", help.Line().c_str());
+            }
             m_LastBuildErrors.insert(m_LastBuildErrors.begin(), help.Line());
-            Toast::Push(Toast::Level::Error, Tr("The build failed"), help.Line(), 30.0f);
+            if (!help.ownCode)
+            {
+                Toast::Push(Toast::Level::Error, Tr("The build failed"), help.ShownLine(), 30.0f);
+            }
         }
     }
 

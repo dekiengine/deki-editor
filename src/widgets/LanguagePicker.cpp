@@ -4,7 +4,6 @@
 #include <deki-editor/Localization.h>
 
 #include "imgui.h"
-#include "imgui_internal.h"  // ImGuiSelectableFlags_SpanAvailWidth
 
 #include <string>
 
@@ -30,15 +29,9 @@ void DrawLanguagePicker(const char* id)
     for (const Localization::Language& language : Localization::Languages())
     {
         const bool selected = language.code == current;
-        if (ImGui::Selectable((language.name + "##" + language.code).c_str(), selected,
-                              ImGuiSelectableFlags_SpanAvailWidth) &&
-            !selected)
+        if (SchematicComboRow((language.name + "##" + language.code).c_str(), selected) && !selected)
         {
             Localization::SetLanguage(language.code);
-        }
-        if (selected)
-        {
-            ImGui::SetItemDefaultFocus();
         }
     }
     SchematicEndCombo();

@@ -393,6 +393,16 @@ DEKI_EDITOR_API bool SchematicCombo(const char* id, int* currentIndex, const cha
 DEKI_EDITOR_API bool SchematicBeginCombo(const char* id, const char* preview);
 DEKI_EDITOR_API void SchematicEndCombo();
 
+/// One row of a custom dropdown, in place of ImGui::Selectable: the label, and
+/// for the current choice the accent tick SchematicCombo's rows have. Returns
+/// true when clicked.
+DEKI_EDITOR_API bool SchematicComboRow(const char* label, bool selected);
+
+/// Whether the rows being drawn now are a dropdown's (between
+/// SchematicBeginCombo and SchematicEndCombo). EditorUI::Selectable asks, so
+/// a package's dropdown rows get the tick without the package changing.
+DEKI_EDITOR_API bool SchematicComboIsOpen();
+
 /// Draws a 1px accent line along the top of the selected tab in every dock
 /// node with a tab bar. Call once per frame after all panels have rendered
 /// (right before ImGui::Render).

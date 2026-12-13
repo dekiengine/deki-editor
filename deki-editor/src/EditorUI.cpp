@@ -649,6 +649,12 @@ bool EditorUI::RadioButton(const char* label, bool active)
 }
 bool EditorUI::Selectable(const char* label, bool selected)
 {
+    // In a dropdown's list a row is drawn as the editor's own dropdowns draw
+    // theirs: the current choice ticked.
+    if (SchematicComboIsOpen())
+    {
+        return SchematicComboRow(label, selected);
+    }
     return ImGui::Selectable(label, selected);
 }
 bool EditorUI::Selectable(const char* label, bool selected, bool spanAllColumns)
