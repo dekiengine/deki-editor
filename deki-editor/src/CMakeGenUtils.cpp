@@ -783,6 +783,28 @@ std::set<std::string> ResolveActivePackages(const std::vector<PackageEntry>& all
 // CMake snippet emission
 // ============================================================================
 
+namespace
+{
+
+// Drops from the list `var` the files whose path inside `base` matches
+// `pattern`, a regex applied to "/<path inside base>". Only the inside: the
+// project or Deki itself may sit under a folder called tests, editor,
+// packages or generated (D:/deki/tests/<project>), and a regex on the whole
+// path then dropped every file.
+void EmitDropInside(std::ostream& out, const std::string& var, const std::string& base, const std::string& pattern)
+{
+    out << "set(_deki_kept \"\")\n";
+    out << "foreach(_deki_file IN LISTS " << var << ")\n";
+    out << "    file(RELATIVE_PATH _deki_rel \"" << base << "\" \"${_deki_file}\")\n";
+    out << "    if(NOT \"/${_deki_rel}\" MATCHES \"" << pattern << "\")\n";
+    out << "        list(APPEND _deki_kept \"${_deki_file}\")\n";
+    out << "    endif()\n";
+    out << "endforeach()\n";
+    out << "set(" << var << " ${_deki_kept})\n";
+}
+
+}  // namespace
+
 void EmitEngineCoreSourceCollection(std::ostream& out, const std::vector<std::string>& extraExclusions)
 {
     // CONFIGURE_DEPENDS on every glob here: an engine or package update that
@@ -791,10 +813,7 @@ void EmitEngineCoreSourceCollection(std::ostream& out, const std::vector<std::st
     // file system): a board has its own.
     out << "# Engine core sources (excluding packages, generated, editor, hosted)\n";
     out << "file(GLOB_RECURSE DEKI_ENGINE_SOURCES CONFIGURE_DEPENDS \"${DEKI_ENGINE_PATH}/src/*.cpp\")\n";
-    out << "list(FILTER DEKI_ENGINE_SOURCES EXCLUDE REGEX \".*/packages/.*\")\n";
-    out << "list(FILTER DEKI_ENGINE_SOURCES EXCLUDE REGEX \".*/generated/.*\")\n";
-    out << "list(FILTER DEKI_ENGINE_SOURCES EXCLUDE REGEX \".*/editor/.*\")\n";
-    out << "list(FILTER DEKI_ENGINE_SOURCES EXCLUDE REGEX \".*/src/hosted/.*\")\n";
+    EmitDropInside(out, "DEKI_ENGINE_SOURCES", "${DEKI_ENGINE_PATH}/src", "^/hosted/|/(packages|generated|editor)/");
 
     for (const auto& exclusion : extraExclusions)
     {
@@ -876,12 +895,8 @@ void EmitActivePackageSources(std::ostream& out, const std::vector<PackageEntry>
         out << "file(GLOB_RECURSE " << var << " CONFIGURE_DEPENDS \"${DEKI_PROJECT_PATH}/packages/" << pkg.dirName
             << "/*.cpp\""
             << " \"${DEKI_PROJECT_PATH}/packages/" << pkg.dirName << "/*.c\")\n";
-        out << "list(FILTER " << var << " EXCLUDE REGEX \".*/editor/.*\")\n";
-        out << "list(FILTER " << var << " EXCLUDE REGEX \".*/tests/.*\")\n";
-        if (excludeGenerated)
-        {
-            out << "list(FILTER " << var << " EXCLUDE REGEX \".*/generated/.*\")\n";
-        }
+        EmitDropInside(out, var, "${DEKI_PROJECT_PATH}/packages/" + pkg.dirName,
+                       excludeGenerated ? "/(editor|tests|generated)/" : "/(editor|tests)/");
         // The stripped components. The regexes name their package directory,
         // so applying every one to every package is harmless.
         for (const auto& rx : sourceExcludeRegexes)

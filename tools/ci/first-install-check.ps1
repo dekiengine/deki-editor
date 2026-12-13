@@ -1,9 +1,10 @@
 # What someone with a new Windows PC does first: unpack the downloaded archive,
-# make a project and build it, with nothing else installed.
+# make a project and build it, with nothing else installed but git, which
+# Deki's Setup screen asks for before anything opens.
 #
-# The editor runs with a PATH holding only Windows' own folders and a new,
-# empty user profile, so nothing a developer machine or a CI runner has (git,
-# CMake, Python, MSYS2, an earlier install's toolchains or settings) can stand
+# The editor runs with a PATH holding only Windows' own folders and git's, and
+# a new, empty user profile, so nothing else a developer machine or a CI runner
+# has (CMake, Python, MSYS2, an earlier install's toolchains or settings) can stand
 # in for what the archive should carry. The check first proves those tools are
 # out of reach, so a runner image that puts them somewhere new cannot make it
 # pass by accident.
@@ -55,16 +56,21 @@ if ($LASTEXITCODE -ne 0) { throw "$tar could not unpack $Archive" }
 $editor = Get-ChildItem $root -Filter DekiEditor.exe -Recurse -Depth 1 | Select-Object -First 1
 if (-not $editor) { throw "No DekiEditor.exe in $Archive" }
 
+$git = Get-Command git -CommandType Application -ErrorAction SilentlyContinue | Select-Object -First 1
+if (-not $git) { throw 'No git: Deki needs it, as its Setup screen says. Install it first.' }
+# git.exe's own folder only: Git for Windows' usr\bin would also bring a shell and Perl.
+$gitDir = Split-Path -Parent $git.Source
+
 $saved = @{ PATH = $env:PATH; USERPROFILE = $env:USERPROFILE; HOME = $env:HOME; MSYSTEM = $env:MSYSTEM }
 $failure = $null
 try {
     $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\Wbem;" +
-                "$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+                "$env:SystemRoot\System32\WindowsPowerShell\v1.0;$gitDir"
     $env:USERPROFILE = $userProfile
     $env:HOME = $userProfile
     Remove-Item Env:MSYSTEM, Env:DEKI_GXX16 -ErrorAction SilentlyContinue
 
-    $reachable = @('git', 'cmake', 'ninja', 'python', 'python3', 'g++', 'gcc') |
+    $reachable = @('cmake', 'ninja', 'python', 'python3', 'g++', 'gcc') |
         Where-Object { Get-Command $_ -CommandType Application -ErrorAction SilentlyContinue }
     if ($reachable) { throw "Not a clean machine: $($reachable -join ', ') still on PATH." }
 
@@ -76,7 +82,7 @@ try {
         Write-Host "    $($EditorArgs[0]): ok"
     }
 
-    Write-Host "==> First install from $(Split-Path -Leaf $Archive) (no git, CMake or Python on PATH)"
+    Write-Host "==> First install from $(Split-Path -Leaf $Archive) (only git on PATH; no CMake or Python)"
     $project = Join-Path $projects 'first-project'
     Invoke-Editor @('--new-project', 'first-project', $projects)
     if ($Master) {

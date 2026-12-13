@@ -190,5 +190,21 @@
     "Send this file to the Deki team, on Discord or in a GitHub issue. It holds the editor's logs, your system's details and your project's package list, but none of your project's files. Your name, your computer's and your project's names, and anything that looks like a password, key, address or WiFi network are hidden in it.": "请通过 Discord 或 GitHub Issue 将此文件发送给 Deki 团队。其中包含编辑器日志、系统信息和项目的包列表,但不包含项目的任何文件。你的名字、电脑和项目的名称,以及任何看起来像密码、密钥、地址或 WiFi 网络的内容都会被隐藏。",
     "The problem report could not be saved: %s": "无法保存问题报告: %s",
     "Show File": "显示文件",
-    "Copy Path": "复制路径"
+    "Copy Path": "复制路径",
+    "Set up Deki": "设置 Deki",
+    "Deki needs these on this computer before it can open or build a project. Install what is missing: this screen notices by itself, with no need to restart Deki.": "打开或构建项目之前，这台电脑需要以下内容。请安装缺少的部分：此页面会自动检测到，无需重启 Deki。",
+    "Checking this computer...": "正在检查这台电脑...",
+    "Checking...": "正在检查...",
+    "Check again": "重新检查",
+    "Copy the command": "复制命令",
+    "Download page": "下载页面",
+    "Install %s": "安装 %s",
+    "Finish the installer in its own window. Deki goes on as soon as it is done.": "请在安装程序自己的窗口中完成安装。完成后 Deki 会立即继续。",
+    "Finish setting up Deki first": "请先完成 Deki 的设置",
+    "The Setup screen lists what this computer is missing.": "设置页面列出了这台电脑缺少的内容。",
+    "downloads Deki's packages and keeps them up to date": "下载 Deki 的软件包并保持其为最新",
+    "Apple's compiler tools, which Deki's compiler builds with; they include Git": "Apple 的编译器工具，Deki 的编译器构建时需要它们，其中也包含 Git",
+    "fetches the list of Deki's packages": "获取 Deki 的软件包列表",
+    "builds your games, the packages and the editor plugin; it comes with Deki": "构建你的游戏、软件包和编辑器插件；随 Deki 一起提供",
+    "runs every project build; it comes with Deki": "运行每个项目的构建；随 Deki 一起提供"
 }

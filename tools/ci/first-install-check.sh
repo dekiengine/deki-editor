@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 #
 # What someone with a new Linux PC does first: unpack the downloaded archive,
-# make a project and build it, with nothing else installed.
+# make a project and build it, with nothing else installed but git, which
+# Deki's Setup screen asks for before anything opens.
 #
 # The Linux counterpart of first-install-check.ps1. The editor runs with a PATH
 # of the system's own folders and a new, empty home, so nothing a developer
-# machine or a CI image has (git, CMake, Python, GCC, an earlier install's
+# machine or a CI image has (CMake, Python, GCC, an earlier install's
 # toolchains or settings) can stand in for what the archive should carry. The
 # check first proves those tools are out of reach, so a machine that has them
 # cannot make it pass by accident. Run it on a plain distribution with only
@@ -63,7 +64,11 @@ if [[ -n "${DISPLAY:-}" ]]; then
 fi
 
 reachable=""
-for tool in git cmake ninja make python python3 gcc g++ cc c++; do
+if ! "${clean[@]}" sh -c "command -v git" >/dev/null 2>&1; then
+    echo "error: no git in /usr/bin or /bin: Deki needs it, as its Setup screen says. Install it first." >&2
+    exit 1
+fi
+for tool in cmake ninja make python python3 gcc g++ cc c++; do
     if "${clean[@]}" sh -c "command -v $tool" >/dev/null 2>&1; then
         reachable="$reachable $tool"
     fi
@@ -94,7 +99,7 @@ invoke() {
     fi
 }
 
-echo "==> First install from $(basename "$archive") (no git, CMake, Python or GCC on PATH)"
+echo "==> First install from $(basename "$archive") (git, but no CMake, Python or GCC on PATH)"
 project="$projects/first-project"
 {
     invoke --new-project first-project "$projects" &&

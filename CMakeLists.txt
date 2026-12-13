@@ -595,8 +595,6 @@ set(EDITOR_TESTABLE_SOURCES
     # AuditRegressionTests exercises its git URL/ref validation, which is what
     # keeps registry content out of a shell.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/installers/DekiPackageInstaller.cpp
-    # PackageArchiveTests: zip installs for machines without git.
-    ${CMAKE_CURRENT_SOURCE_DIR}/src/services/installers/PackageArchive.cpp
     # The installer's git spawn, shared with PackageIntegrity.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/GitProcess.cpp
     # PackageIntegrityTests drives it against throwaway git repos.
@@ -822,6 +820,7 @@ set(EDITOR_SOURCES
     src/panels/NewProjectDialog.cpp
     src/panels/NewProjectDialog.h
     src/panels/ProjectManagerScreen.cpp
+    src/panels/SetupScreen.cpp
     src/panels/ProjectManagerScreen.h
     src/panels/PackageManagerPanel.cpp
     src/panels/PackageManagerPanel.h
@@ -846,7 +845,6 @@ set(EDITOR_SOURCES
     src/services/sources/DekiRegistrySource.cpp
     src/services/sources/DekiRegistrySource.h
     src/services/installers/DekiPackageInstaller.h
-    src/services/installers/PackageArchive.h
     src/services/ProfilingService.cpp
     src/services/ProfilingService.h
     src/services/FrameCaptureService.cpp

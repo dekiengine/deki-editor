@@ -302,8 +302,8 @@ jobs:
         with:
           name: release-windows
           path: archive
-      # As on a new PC: only Windows on PATH (no git, CMake or Python, all of
-      # which the runner has) and an empty user profile. The packages as they
+      # As on a new PC set up for Deki: only Windows and git on PATH (no CMake
+      # or Python, which the runner has) and an empty user profile. The packages as they
       # are about to be released: each one the new project has, at its master
       # (pushed before the editor is tagged; docs/releasing.md). The registry
       # still has the last release's.
@@ -338,10 +338,6 @@ jobs:
         with:
           name: release-linux
           path: archive
-      # A Linux desktop without git: packages then come as zip files. The
-      # container is thrown away after the job.
-      - name: Hide git
-        run: mv "$(command -v git)" "$(command -v git).hidden"
       - name: Unpack, new project, build
         run: |
           # PACKAGES_BRANCH where the package has that branch, else master.

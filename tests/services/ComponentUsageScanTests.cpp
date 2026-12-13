@@ -183,6 +183,23 @@ TEST(ComponentUsageScan, APackagesEditorAndTestCodeIsNotEvidence)
     EXPECT_FALSE(u.Uses("RollerComponent"));
 }
 
+// The release check's project sat in <temp>/tests/first-project: every package
+// file looked like test code, so ShapeComponent and InputCollider, which
+// other package code uses, were stripped and the game did not link.
+TEST(ComponentUsageScan, AProjectInsideATestsFolderStillCountsItsPackages)
+{
+    TempProject p;
+    for (const char* folder : { "tests", "editor", "generated" })
+    {
+        const fs::path project = p.root / folder / "first-project";
+        fs::create_directories(project / "packages" / "deki-2d");
+        std::ofstream(project / "packages" / "deki-2d" / "WidgetShapes.h") << "ShapeComponent* shape;\n";
+
+        const ComponentUsage u = ScanComponentUsage(project.string(), { "ShapeComponent" }, { "deki-2d" });
+        EXPECT_TRUE(u.Uses("ShapeComponent")) << "a project inside a folder called " << folder;
+    }
+}
+
 TEST(ComponentUsageScan, AnUnreadableSceneCountsForNothing)
 {
     TempProject p;

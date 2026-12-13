@@ -190,5 +190,21 @@
     "Send this file to the Deki team, on Discord or in a GitHub issue. It holds the editor's logs, your system's details and your project's package list, but none of your project's files. Your name, your computer's and your project's names, and anything that looks like a password, key, address or WiFi network are hidden in it.": "이 파일을 Discord 또는 GitHub 이슈로 Deki 팀에 보내 주세요. 에디터 로그, 시스템 정보, 프로젝트의 패키지 목록이 들어 있으며, 프로젝트 파일은 들어 있지 않습니다. 사용자 이름, 컴퓨터와 프로젝트 이름, 그리고 비밀번호·키·주소·WiFi 네트워크로 보이는 것은 모두 가려집니다.",
     "The problem report could not be saved: %s": "문제 보고서를 저장할 수 없습니다: %s",
     "Show File": "파일 보기",
-    "Copy Path": "경로 복사"
+    "Copy Path": "경로 복사",
+    "Set up Deki": "Deki 설정",
+    "Deki needs these on this computer before it can open or build a project. Install what is missing: this screen notices by itself, with no need to restart Deki.": "프로젝트를 열거나 빌드하려면 이 컴퓨터에 다음 항목이 필요합니다. 없는 항목을 설치하세요. 이 화면이 자동으로 감지하므로 Deki를 다시 시작할 필요가 없습니다.",
+    "Checking this computer...": "이 컴퓨터를 확인하는 중...",
+    "Checking...": "확인하는 중...",
+    "Check again": "다시 확인",
+    "Copy the command": "명령 복사",
+    "Download page": "다운로드 페이지",
+    "Install %s": "%s 설치",
+    "Finish the installer in its own window. Deki goes on as soon as it is done.": "설치 프로그램 창에서 설치를 마치세요. 완료되면 Deki가 바로 계속합니다.",
+    "Finish setting up Deki first": "먼저 Deki 설정을 마치세요",
+    "The Setup screen lists what this computer is missing.": "이 컴퓨터에 없는 항목은 설정 화면에 나와 있습니다.",
+    "downloads Deki's packages and keeps them up to date": "Deki 패키지를 내려받고 최신 상태로 유지합니다",
+    "Apple's compiler tools, which Deki's compiler builds with; they include Git": "Apple의 컴파일러 도구입니다. Deki의 컴파일러가 빌드에 사용하며 Git도 포함되어 있습니다",
+    "fetches the list of Deki's packages": "Deki 패키지 목록을 가져옵니다",
+    "builds your games, the packages and the editor plugin; it comes with Deki": "게임, 패키지, 에디터 플러그인을 빌드합니다. Deki에 함께 들어 있습니다",
+    "runs every project build; it comes with Deki": "모든 프로젝트 빌드를 실행합니다. Deki에 함께 들어 있습니다"
 }

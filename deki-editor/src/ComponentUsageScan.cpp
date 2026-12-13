@@ -351,15 +351,18 @@ ComponentUsage ScanComponentUsage(const std::string& projectPath, const std::vec
                 {
                     continue;
                 }
-                const std::string generic = entry.path().generic_string();
-                if (generic.find("/generated/") != std::string::npos)
+                // The path inside the tree only: the project may sit under a
+                // folder called tests, editor or generated (D:/deki/tests/
+                // <project>), and every file would then look like test code.
+                const std::string inside = "/" + Relative(entry.path(), dir);
+                if (inside.find("/generated/") != std::string::npos)
                 {
                     continue;
                 }
                 // A package's editor-only and test code is never compiled into
                 // a game, so it is no evidence that the game needs a component.
                 if (skipEditorAndTests &&
-                    (generic.find("/editor/") != std::string::npos || generic.find("/tests/") != std::string::npos))
+                    (inside.find("/editor/") != std::string::npos || inside.find("/tests/") != std::string::npos))
                 {
                     continue;
                 }

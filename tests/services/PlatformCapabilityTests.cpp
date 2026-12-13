@@ -122,7 +122,9 @@ TEST(PlatformCapability, ABoardsEngineSourcesLeaveOutTheHostedEntry)
 {
     std::ostringstream out;
     EmitEngineCoreSourceCollection(out);
-    EXPECT_NE(out.str().find(R"(list(FILTER DEKI_ENGINE_SOURCES EXCLUDE REGEX ".*/src/hosted/.*"))"), std::string::npos);
+    EXPECT_NE(out.str().find(R"(file(RELATIVE_PATH _deki_rel "${DEKI_ENGINE_PATH}/src" "${_deki_file}"))"),
+              std::string::npos);
+    EXPECT_NE(out.str().find(R"(MATCHES "^/hosted/|/(packages|generated|editor)/")"), std::string::npos);
 }
 
 // "desktop-os" was renamed "hosted". A platform or package that still says

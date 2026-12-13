@@ -48,7 +48,7 @@ TEST(Prerequisites, ValidToolchainMeansCompilerPrerequisiteHolds)
 
     const auto results = CheckPrerequisites();
     const auto it = std::find_if(results.begin(), results.end(),
-                                 [](const Prerequisite& p) { return p.name.rfind("GCC 16+", 0) == 0; });
+                                 [](const Prerequisite& p) { return p.name == "Deki's compiler (GCC 16)"; });
     ASSERT_NE(it, results.end());
     EXPECT_TRUE(it->ok) << it->install;
 }
@@ -69,4 +69,52 @@ TEST(Prerequisites, SatisfiedIgnoresOptionalTools)
 
     const auto lines = DescribeMissing(v);
     EXPECT_EQ(lines.size(), 6u);  // three lines per missing tool, optional ones included
+}
+
+// Deki is not set up without git: the Setup screen stays and no project opens.
+TEST(Prerequisites, GitIsRequired)
+{
+    const std::vector<Prerequisite> results = CheckPrerequisites();
+    const auto it = std::find_if(results.begin(), results.end(), [](const Prerequisite& p)
+                                 { return p.name == "Git" || p.name == "Apple's Command Line Tools"; });
+    ASSERT_NE(it, results.end());
+    EXPECT_TRUE(it->required);
+    EXPECT_FALSE(it->install.empty());
+    EXPECT_FALSE(it->page.empty());
+}
+
+// Git installed from the Setup screen lands in Windows' PATH, not in the
+// running editor's: the folders it gained are added, nothing is repeated.
+TEST(Prerequisites, NewFoldersOfTheSystemPathAreAdded)
+{
+    EXPECT_EQ(MergeSearchPath("/usr/bin:/bin", "/bin:/opt/git/bin", ':'), "/usr/bin:/bin:/opt/git/bin");
+    EXPECT_EQ(MergeSearchPath("", "/a:/b", ':'), "/a:/b");
+    EXPECT_EQ(MergeSearchPath("/a", "", ':'), "/a");
+    EXPECT_EQ(MergeSearchPath("/a:", "/b", ':'), "/a:/b");
+#ifdef _WIN32
+    EXPECT_EQ(MergeSearchPath(R"(C:\Windows;C:\Tools\)", R"(c:\windows;C:\tools;C:\Program Files\Git\cmd)", ';'),
+              R"(C:\Windows;C:\Tools\;C:\Program Files\Git\cmd)");
+#endif
+}
+
+// DEKI_PRETEND_MISSING shows the Setup screen on a computer that has the tools.
+TEST(Prerequisites, PretendMissingReportsATool)
+{
+#ifdef _WIN32
+    _putenv_s("DEKI_PRETEND_MISSING", "GIT");
+#else
+    setenv("DEKI_PRETEND_MISSING", "GIT", 1);
+#endif
+    const std::vector<Prerequisite> results = CheckPrerequisites();
+#ifdef _WIN32
+    _putenv_s("DEKI_PRETEND_MISSING", "");
+#else
+    unsetenv("DEKI_PRETEND_MISSING");
+#endif
+    const auto it = std::find_if(results.begin(), results.end(), [](const Prerequisite& p) { return p.name == "Git"; });
+    if (it != results.end())
+    {
+        EXPECT_FALSE(it->ok);
+        EXPECT_FALSE(PrerequisitesSatisfied(results));
+    }
 }

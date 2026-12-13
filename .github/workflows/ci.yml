@@ -8,7 +8,7 @@
 # project, build it (packages cloned from the public registry, compiled with
 # the same GCC), verify its scene and render it, and compare the pixel hash to
 # tools/ci/golden-scaffold.txt. "first-install-windows" does it from the
-# packaged archive on a machine with nothing installed, no git included. That is a cold build of several packages, so
+# packaged archive on a machine with nothing installed but git, which Deki's Setup screen asks for. That is a cold build of several packages, so
 # it runs on pull requests, nightly and on manual dispatch rather than on every push.
 #
 # The "demo" jobs do the same with deki-demo on every board it targets: its
@@ -526,7 +526,7 @@ jobs:
         run: cat "$APPDATA/DekiEditor/Editor.log" 2>/dev/null || true
 
   # The archive a user downloads, made from this build, on a machine with
-  # nothing installed: only Windows on PATH (no git, CMake, Python or MSYS2)
+  # nothing installed: only Windows and git on PATH (no CMake, Python or MSYS2)
   # and an empty user profile (tools/ci/first-install-check.ps1). The smoke
   # job above runs the editor from its build tree with MSYS2 and git at hand,
   # so it cannot see a first install that needs one of them. The release

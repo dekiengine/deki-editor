@@ -29,6 +29,7 @@ struct SDL_Window;
 #include "panels/BuildPanel.h"
 #include "panels/NewProjectDialog.h"
 #include "panels/ProjectManagerScreen.h"
+#include "panels/SetupScreen.h"
 #include "panels/PackageManagerPanel.h"
 #include "services/ProjectUpgrade.h"
 #include "services/ProjectChecks.h"
@@ -401,6 +402,8 @@ private:
     std::unique_ptr<BuildPanel> m_BuildPanel;
     std::unique_ptr<NewProjectDialog> m_NewProjectDialog;
     std::unique_ptr<ProjectManagerScreen> m_ProjectManagerScreen;
+    // Shown instead of the projects until Deki is set up on this computer.
+    std::unique_ptr<SetupScreen> m_SetupScreen;
     std::unique_ptr<PackageManagerPanel> m_PackageManagerPanel;
     std::unique_ptr<PlatformManagerPanel> m_PlatformManagerPanel;
     std::unique_ptr<ProfilerPanel> m_ProfilerPanel;

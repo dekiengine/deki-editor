@@ -2,6 +2,7 @@
 #include <deki-editor/BundledToolchain.h>
 #include "PluginToolchain.h"
 
+#include <deki-editor/Localization.h>
 #include <deki-editor/ShellCommand.h>
 
 #include <array>
@@ -10,9 +11,15 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
+#include <algorithm>
+#include <cctype>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
+
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace DekiEditor
 {
@@ -175,8 +182,8 @@ int MajorVersion(const std::string& v)
 Prerequisite CheckReflectionCompiler()
 {
     Prerequisite p;
-    p.name = "GCC 16+ (compiles projects and runs the reflection codegen)";
-    p.why = "builds project packages and the plugin, and generates component metadata";
+    p.name = "Deki's compiler (GCC 16)";
+    p.why = TrMark("builds your games, the packages and the editor plugin; it comes with Deki");
 #ifdef _WIN32
     p.install = "Install MSYS2 and `pacman -S mingw-w64-x86_64-gcc`, or set DEKI_GXX16 "
                 "to a g++ 16+ binary";
@@ -253,26 +260,56 @@ std::vector<Prerequisite> CheckPrerequisites()
 {
     std::vector<Prerequisite> results;
 
+    PickUpNewlyInstalledTools();
+
 #ifdef _WIN32
     const char* cmakeInstall = "winget install Kitware.CMake";
-    const char* gitInstall = "winget install Git.Git";
+    const char* gitInstall = "winget install --id Git.Git -e --source winget";
+    const char* gitRun = gitInstall;
 #elif defined(__APPLE__)
     const char* cmakeInstall = "brew install cmake";
     const char* gitInstall = "xcode-select --install";
+    const char* gitRun = gitInstall;
 #else
     const char* cmakeInstall = "sudo apt install cmake";
-    const char* gitInstall = "sudo apt install git";
+    const char* gitInstall = "sudo apt install git   (Fedora: sudo dnf install git; Arch: sudo pacman -S git)";
+    const char* gitRun = "";
 #endif
 
     results.push_back(CheckReflectionCompiler());
-    results.push_back(CheckTool(ResolveTool("cmake"), "configures and drives every project build", cmakeInstall, true));
-    // Not required: without git, packages are downloaded from GitHub as zip
-    // files (installers/PackageArchive.h). git only adds working clones, for
-    // developing a package and pushing it.
-    results.push_back(CheckTool("git",
-                                "keeps packages as git clones you can edit and push; without it they are downloaded "
-                                "as zip files",
-                                gitInstall, false));
+    {
+        Prerequisite cmake =
+            CheckTool(ResolveTool("cmake"), TrMark("runs every project build; it comes with Deki"), cmakeInstall, true);
+        cmake.name = "CMake";
+        results.push_back(cmake);
+    }
+    {
+        Prerequisite git =
+            CheckTool("git", TrMark("downloads Deki's packages and keeps them up to date"), gitInstall, true);
+        git.name = "Git";
+        git.runInstall = gitRun;
+        git.page = "https://git-scm.com/downloads";
+        // Present means it answers: macOS has a git placeholder in /usr/bin
+        // that only offers to install the Command Line Tools.
+        if (git.ok && RunCapture("git --version").rfind("git version", 0) != 0)
+        {
+            git.ok = false;
+            git.found.clear();
+        }
+#ifdef __APPLE__
+        // One installer brings both: git, and the SDK and linker Deki's
+        // compiler builds with.
+        git.name = "Apple's Command Line Tools";
+        git.why = TrMark("Apple's compiler tools, which Deki's compiler builds with; they include Git");
+        git.page = "https://developer.apple.com/download/all/?q=command%20line%20tools";
+        if (git.ok && RunCapture("xcode-select -p").empty())
+        {
+            git.ok = false;
+            git.found.clear();
+        }
+#endif
+        results.push_back(git);
+    }
 
 #ifdef _WIN32
     // ninja and sccache ship next to the executable on Windows. The compiler
@@ -294,26 +331,179 @@ std::vector<Prerequisite> CheckPrerequisites()
     // No separate host compiler entry: project builds use the editor's own
     // compiler (checked above), so a system c++ would be a tool the build
     // never runs.
-    // Not required: without curl the registry is unreachable, so only
-    // packages with an explicit URL can be installed. Everything else works,
-    // so this is a warning, not a hard stop.
-    results.push_back(CheckTool("curl", "fetches the Deki package registry",
+    // Without curl the registry is unreachable, so a new project gets none
+    // of its packages: required on Linux, where a desktop may not have it.
+    // macOS always has it.
 #if defined(__APPLE__)
-                                "brew install curl", false));
+    results.push_back(CheckTool("curl", "fetches the Deki package registry", "brew install curl", false));
 #else
-                                "sudo apt install curl", false));
-#endif
-    // Not required either: it unpacks the packages downloaded when git is
-    // missing, and macOS and most desktop distributions have it.
-    results.push_back(CheckTool("unzip", "unpacks packages downloaded without git",
-#if defined(__APPLE__)
-                                "brew install unzip", false, "-v"));
-#else
-                                "sudo apt install unzip", false, "-v"));
+    {
+        Prerequisite curl =
+            CheckTool("curl", TrMark("fetches the list of Deki's packages"),
+                      "sudo apt install curl   (Fedora: sudo dnf install curl; Arch: sudo pacman -S curl)", true);
+        curl.name = "curl";
+        results.push_back(curl);
+    }
 #endif
 #endif
 
+    // A developer's switch to see the Setup screen on a computer that has
+    // everything: DEKI_PRETEND_MISSING=git (names, comma-separated, any case).
+    if (const char* pretend = std::getenv("DEKI_PRETEND_MISSING"); pretend && *pretend)
+    {
+        std::string names = std::string(",") + pretend + ",";
+        std::transform(names.begin(), names.end(), names.begin(),
+                       [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+        for (Prerequisite& p : results)
+        {
+            std::string name = p.name;
+            std::transform(name.begin(), name.end(), name.begin(),
+                           [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+            if (names.find("," + name + ",") != std::string::npos)
+            {
+                p.ok = false;
+                p.found.clear();
+            }
+        }
+    }
+
     return results;
+}
+
+std::string MergeSearchPath(const std::string& current, const std::string& more, char sep)
+{
+    const auto split = [sep](const std::string& list)
+    {
+        std::vector<std::string> out;
+        size_t start = 0;
+        while (start <= list.size())
+        {
+            const size_t end = list.find(sep, start);
+            const std::string entry = list.substr(start, end == std::string::npos ? std::string::npos : end - start);
+            if (!entry.empty())
+            {
+                out.push_back(entry);
+            }
+            if (end == std::string::npos)
+            {
+                break;
+            }
+            start = end + 1;
+        }
+        return out;
+    };
+    const auto key = [](std::string entry)
+    {
+#ifdef _WIN32
+        while (!entry.empty() && (entry.back() == '\\' || entry.back() == '/'))
+        {
+            entry.pop_back();
+        }
+        std::transform(entry.begin(), entry.end(), entry.begin(),
+                       [](char c) { return static_cast<char>(std::tolower(static_cast<unsigned char>(c))); });
+#endif
+        return entry;
+    };
+
+    std::vector<std::string> have;
+    for (const std::string& entry : split(current))
+    {
+        have.push_back(key(entry));
+    }
+    std::string merged = current;
+    for (const std::string& entry : split(more))
+    {
+        if (std::find(have.begin(), have.end(), key(entry)) != have.end())
+        {
+            continue;
+        }
+        have.push_back(key(entry));
+        if (!merged.empty() && merged.back() != sep)
+        {
+            merged += sep;
+        }
+        merged += entry;
+    }
+    return merged;
+}
+
+#ifdef _WIN32
+namespace
+{
+
+// A PATH value from the registry, with its %VARIABLES% expanded.
+std::wstring RegistryPath(HKEY root, const wchar_t* key)
+{
+    DWORD size = 0;
+    if (RegGetValueW(root, key, L"Path", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, nullptr,
+                     &size) != ERROR_SUCCESS ||
+        size == 0)
+    {
+        return {};
+    }
+    std::wstring raw(size / sizeof(wchar_t), L'\0');
+    if (RegGetValueW(root, key, L"Path", RRF_RT_REG_SZ | RRF_RT_REG_EXPAND_SZ | RRF_NOEXPAND, nullptr, raw.data(),
+                     &size) != ERROR_SUCCESS)
+    {
+        return {};
+    }
+    raw.resize(wcsnlen(raw.c_str(), raw.size()));
+    const DWORD expandedSize = ExpandEnvironmentStringsW(raw.c_str(), nullptr, 0);
+    if (expandedSize == 0)
+    {
+        return raw;
+    }
+    std::wstring expanded(expandedSize, L'\0');
+    ExpandEnvironmentStringsW(raw.c_str(), expanded.data(), expandedSize);
+    expanded.resize(wcsnlen(expanded.c_str(), expanded.size()));
+    return expanded;
+}
+
+std::string Utf8(const std::wstring& w)
+{
+    if (w.empty())
+    {
+        return {};
+    }
+    const int n = WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), nullptr, 0, nullptr, nullptr);
+    std::string out(static_cast<size_t>(n), '\0');
+    WideCharToMultiByte(CP_UTF8, 0, w.c_str(), static_cast<int>(w.size()), out.data(), n, nullptr, nullptr);
+    return out;
+}
+
+std::wstring Wide(const std::string& s)
+{
+    if (s.empty())
+    {
+        return {};
+    }
+    const int n = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), nullptr, 0);
+    std::wstring out(static_cast<size_t>(n), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), static_cast<int>(s.size()), out.data(), n);
+    return out;
+}
+
+}  // namespace
+#endif
+
+void PickUpNewlyInstalledTools()
+{
+#ifdef _WIN32
+    static std::mutex s_Mutex;
+    std::lock_guard<std::mutex> lock(s_Mutex);
+    const std::string machine =
+        Utf8(RegistryPath(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Session Manager\\Environment"));
+    const std::string user = Utf8(RegistryPath(HKEY_CURRENT_USER, L"Environment"));
+    const wchar_t* current = _wgetenv(L"PATH");
+    const std::string now = current ? Utf8(current) : std::string();
+    const std::string merged = MergeSearchPath(MergeSearchPath(now, machine, ';'), user, ';');
+    if (merged != now)
+    {
+        // _wputenv_s, not SetEnvironmentVariableW: getenv (ToolExists) reads
+        // the C runtime's copy, which only this keeps in step.
+        _wputenv_s(L"PATH", Wide(merged).c_str());
+    }
+#endif
 }
 
 bool PrerequisitesSatisfied(const std::vector<Prerequisite>& results)

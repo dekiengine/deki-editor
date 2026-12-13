@@ -6,7 +6,13 @@ From downloading the editor to your own code running on a device.
 
 Download the archive for your computer from the
 [latest release](https://github.com/dekiengine/deki-editor/releases/latest), unpack it anywhere and
-run `DekiEditor`. The compiler is inside the archive, so there is nothing else to install.
+run `DekiEditor`. The compiler is inside the archive.
+
+The first time it opens, the editor shows **Set up Deki**: what it still needs on this computer.
+That is [Git](https://git-scm.com/downloads), which downloads the packages a project uses. On
+Windows, **Install Git** starts its installer; on macOS, the Command Line Tools installer, which
+includes Git; on Linux, copy the command it shows into a terminal. The screen notices when Git is
+installed and moves on to your projects, without restarting the editor.
 
 ## Create a project
 

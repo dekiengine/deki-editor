@@ -99,6 +99,31 @@ bool EditorApp::OpenProject(const std::string& path)
     ScopedTimer tOpen("EditorApp::OpenProject total");
     m_OpenProjectError.clear();
 
+    // Nothing opens until Deki is set up on this computer: without the tools
+    // the Setup screen lists, the project could neither build nor get its
+    // packages. The answer is kept from the warm-up check, so this is quick.
+    {
+        const std::vector<Prerequisite> prereqs = CheckPrerequisites();
+        if (!PrerequisitesSatisfied(prereqs))
+        {
+            m_OpenProjectError = "Deki is not set up on this computer yet:";
+            for (const Prerequisite& p : prereqs)
+            {
+                if (p.required && !p.ok)
+                {
+                    m_OpenProjectError += " " + p.name + " is missing (install it with: " + p.install + ").";
+                }
+            }
+            DEKI_LOG_ERROR("[EditorApp] Not opening '%s': %s", path.c_str(), m_OpenProjectError.c_str());
+            if (!m_Headless)
+            {
+                Toast::Push(Toast::Level::Warning, Tr("Finish setting up Deki first"),
+                            Tr("The Setup screen lists what this computer is missing."), 15.0f);
+            }
+            return false;
+        }
+    }
+
     // A project from an older Deki opens only once someone has agreed to
     // upgrade it; nothing is changed before that, and the editor stays as it
     // was. The answer comes from the Upgrade Project dialog, or ahead of time

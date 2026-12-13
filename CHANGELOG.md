@@ -48,16 +48,9 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   and every file is scrubbed: the user's, computer's and projects' names and
   folders, and anything shaped like a password, token, key, email, address
   or WiFi network, are replaced by placeholders.
-- **Packages install without git.** Where git is not installed, a package
-  on GitHub downloads as the zip of its commit: the commit the project's
-  lock pins, or the tag's, so it is exactly what a clone would check out.
-  git is no longer a prerequisite; it only adds working clones, for
-  developing a package and pushing it. A zip-installed package with files
-  edited since is copied to `package-backups/<name>-<version>/` in the
-  project before a new version replaces it.
 - The release workflow, and CI on pull requests, unpack the Windows archive
-  and build a new project with nothing installed: only Windows on `PATH`, no
-  git, CMake or Python, and an empty user profile
+  and build a new project with nothing installed but git: only Windows and
+  git on `PATH`, no CMake or Python, and an empty user profile
   (`tools/ci/first-install-check.ps1`).
 - **`device_code_profile`: which functions a board spends its frames in.**
   The board is sampled for twelve seconds (`DEKI:SAMPLE`) and each sample is
@@ -83,6 +76,17 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   frames missed 60 and 30 fps while it was collecting.
 
 ### Changed
+
+- **Deki asks for Git before anything else, on a Setup screen.** The first
+  time it opens, the hub shows **Set up Deki** until every tool Deki needs
+  is on the computer; Git is now one of them, as it downloads and updates
+  the packages a project uses. Each missing tool comes with its install
+  command, a button that starts its installer where the system has one
+  (winget on Windows, the Command Line Tools on macOS) and its download
+  page. The screen checks again by itself every few seconds and finds a
+  tool installed while Deki is open, so it moves on to the projects without
+  a restart. Until then no project opens, from the hub, a double-click or
+  the command line, and the reason says what to install.
 
 - **The Release button releases the engine and the editor.** Actions →
   Release → Run workflow takes a branch and a version. Unticked, a dry run:
@@ -158,12 +162,14 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 
 ### Fixed
 
-- **Changing a package's version without git builds the new version's code.**
-  A package installed from a zip kept each file's date from the archive,
-  older than what the previous version had built, so the build took changed
-  files as unchanged and kept the old code: the editor then failed to load
-  the package ("undefined symbol", or "nothing provides it"). Unpacked files
-  are now dated when they are unpacked, as a git clone does.
+- **A project inside a folder called `tests`, `editor` or `generated` builds
+  its games.** Deki judged whether a file was a package's test or editor
+  code by its whole path, so in such a project (such as one in
+  `D:\deki\tests`) every package file looked like test code: components
+  other code needs were left out and the game did not link ("undefined
+  reference"), and a board build left out every package file. The same held
+  for Deki itself unpacked under a folder called `editor` or `packages`.
+  Only the path inside the package, or inside the engine, counts now.
 
 - **Desktop and web builds work under a folder named in any language.** On
   Windows, a project in a folder whose letters are outside the system's

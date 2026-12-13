@@ -201,6 +201,7 @@ EditorApp::EditorApp()
     // The project manager screen shows until a project is open, which on a
     // normal launch includes the very first frame.
     m_ProjectManagerScreen = std::make_unique<ProjectManagerScreen>(this);
+    m_SetupScreen = std::make_unique<SetupScreen>();
     m_ProjectManagerScreen->OnShown();
 
     m_PackageManagerPanel = std::make_unique<PackageManagerPanel>(this);
@@ -374,6 +375,14 @@ void EditorApp::Update()
     {
         DrawProjectManagerMenuBar();
 
+        // Until Deki is set up on this computer, the hub is the Setup
+        // screen: nothing can open or build without the tools it lists.
+        if (!m_SetupScreen->IsComplete())
+        {
+            DekiEditor::Guard("SetupScreen", [&] { m_SetupScreen->Draw(); });
+            DekiEditor::Guard("Toast", [] { DekiEditor::Toast::DrawInFrame(); });
+            return;
+        }
         DekiEditor::Guard("ProjectManagerScreen", [&] { m_ProjectManagerScreen->Draw(); });
         DekiEditor::Guard("NewProjectDialog", [&] { m_NewProjectDialog->Draw(); });
         // A project from an older Deki asks here before it opens, as no

@@ -196,9 +196,12 @@ std::map<std::string, std::string> IncludedByKeptSources(const fs::path& pkgDir,
         {
             continue;
         }
-        const std::string generic = entry.path().generic_string();
-        if (generic.find("/editor/") != std::string::npos || generic.find("/tests/") != std::string::npos ||
-            generic.find("/generated/") != std::string::npos)
+        // The path inside the package only: the project may sit under a
+        // folder called tests, editor or generated (D:/deki/tests/<project>).
+        const std::string inside =
+            "/" + entry.path().lexically_normal().lexically_relative(pkgDir.lexically_normal()).generic_string();
+        if (inside.find("/editor/") != std::string::npos || inside.find("/tests/") != std::string::npos ||
+            inside.find("/generated/") != std::string::npos)
         {
             continue;
         }

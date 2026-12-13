@@ -487,7 +487,7 @@ Write-Host "    sha256 $hash"
 
 # --- project check ---------------------------------------------------------
 # What a user does first: unpack the archive, create a project and build its
-# code, on a PATH with only Windows on it (no git, CMake or Python) and a new
+# code, on a PATH with only Windows and git on it (no CMake or Python) and a new
 # user profile (tools/ci/first-install-check.ps1). CI's smoke jobs run the
 # editor from its build tree, where the engine, the import libraries and
 # MSYS2's DLLs are all at hand, so only this proves the archive works on its

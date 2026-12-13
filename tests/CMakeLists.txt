@@ -112,7 +112,6 @@ set(TEST_SOURCES
     services/MinEngineGateTests.cpp
     services/PackageIntegrityTests.cpp
     services/PackagePinsTests.cpp
-    services/PackageArchiveTests.cpp
     panels/VirtualFoldersTests.cpp
     panels/AssetFileOpsTests.cpp
     panels/PreviewLookTests.cpp
