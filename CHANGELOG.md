@@ -167,6 +167,15 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   are checked too: under a user name in another language they cannot build
   wherever the project is, and the notice says so and names Windows' UTF-8
   option.
+- **Board tools install where they can be read.** On Windows, a user whose
+  own folder is named in letters outside the system's language (a Greek user
+  name on a Western Windows) had ESP-IDF installed into a folder its own
+  compilers cannot read, so no ESP32 or Tactility build could work. Deki now
+  installs board tools for such a user under
+  `%ProgramData%\deki-editor\users\<number>\toolchains`, one folder per
+  user, named by a number rather than the name. Tools already installed in the
+  old folder are not moved (their own settings hold its path): install them
+  again from the Build panel.
 - **The Desktop toolchain lists only the compiler it builds with.** It
   showed Visual Studio and any MinGW found as installed, though a Desktop
   build always uses the editor's own compiler.

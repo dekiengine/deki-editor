@@ -16,7 +16,9 @@ public:
     /// ~/.deki-editor
     static std::string GetEditorDataDir();
 
-    /// ~/.deki-editor/toolchains
+    /// ~/.deki-editor/toolchains. On Windows, when the user's folder has
+    /// letters outside the system's code page, which the board tools cannot
+    /// read, %ProgramData%/deki-editor/users/<number>/toolchains instead.
     static std::string GetToolchainsDir();
 
     /// ~/.deki-editor/board-packs

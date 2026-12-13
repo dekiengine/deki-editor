@@ -3,7 +3,10 @@
 
 #include <deki-editor/EditorPaths.h>
 #include <algorithm>
+#include <cstdint>
+#include <cstdio>
 #include <filesystem>
+#include <mutex>
 
 #ifdef _WIN32
 #include <windows.h>
@@ -17,6 +20,84 @@
 #include <mach-o/dyld.h>
 #include <climits>
 #include <cstdlib>
+#endif
+
+#ifdef _WIN32
+namespace
+{
+
+// Whether a program without a UTF-8 manifest, as most compilers are, reads
+// every letter of `utf8Path`: Windows hands it paths in the system's code
+// page, so a Greek user name on a Western Windows reaches it as question
+// marks. The editor's own GetACP is UTF-8 by its manifest, so the system's
+// is read from the registry.
+bool SystemCodePageReads(const std::string& utf8Path)
+{
+    unsigned int codePage = 0;
+    wchar_t value[16] = {};
+    DWORD size = sizeof(value) - sizeof(wchar_t);
+    if (RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\Nls\\CodePage", L"ACP", RRF_RT_REG_SZ,
+                     nullptr, value, &size) == ERROR_SUCCESS)
+    {
+        codePage = static_cast<unsigned int>(wcstoul(value, nullptr, 10));
+    }
+    if (codePage == 0)
+    {
+        codePage = GetACP();
+    }
+    if (codePage == CP_UTF8 || utf8Path.empty())
+    {
+        return true;
+    }
+    const int bytes = static_cast<int>(utf8Path.size());
+    const int wideLength = MultiByteToWideChar(CP_UTF8, 0, utf8Path.data(), bytes, nullptr, 0);
+    if (wideLength <= 0)
+    {
+        return true;
+    }
+    std::wstring wide(static_cast<size_t>(wideLength), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, utf8Path.data(), bytes, wide.data(), wideLength);
+    BOOL replaced = FALSE;
+    const int length =
+        WideCharToMultiByte(codePage, WC_NO_BEST_FIT_CHARS, wide.data(), wideLength, nullptr, 0, nullptr, &replaced);
+    return length > 0 && !replaced;
+}
+
+// A folder for the board tools with letters they read, for a user whose own
+// folder has others: ProgramData, which every user may make folders in, then
+// one folder per user, named by a number made from the user's folder (it says
+// nothing of the name). Empty when it cannot be made or read either.
+std::string PlainToolchainsDir(const std::string& home)
+{
+    const char* programData = getenv("ProgramData");
+    std::string root = programData && programData[0] != '\0' ? programData : "C:/ProgramData";
+    std::replace(root.begin(), root.end(), '\\', '/');
+
+    // FNV-1a, 64 bits.
+    std::uint64_t hash = 14695981039346656037ull;
+    for (unsigned char c : home)
+    {
+        hash ^= c;
+        hash *= 1099511628211ull;
+    }
+    char number[17] = {};
+    snprintf(number, sizeof(number), "%016llx", static_cast<unsigned long long>(hash));
+
+    const std::string dir = root + "/deki-editor/users/" + number + "/toolchains";
+    if (!SystemCodePageReads(dir))
+    {
+        return "";
+    }
+    std::error_code ec;
+    std::filesystem::create_directories(std::filesystem::path(std::u8string(dir.begin(), dir.end())), ec);
+    if (ec)
+    {
+        return "";
+    }
+    return dir;
+}
+
+}  // namespace
 #endif
 
 namespace DekiEditor
@@ -88,7 +169,33 @@ std::string EditorPaths::GetToolchainsDir()
     {
         return "";
     }
-    return dataDir + "/toolchains";
+    const std::string inHome = dataDir + "/toolchains";
+#ifdef _WIN32
+    // The board tools Deki installs (ESP-IDF's compilers and others) read
+    // paths in the system's code page only, and they are not Deki's to
+    // change. Under a user folder named in letters outside it, they go to a
+    // folder they can read instead. Worked out once per user folder.
+    static std::mutex lock;
+    static std::string lastHome;
+    static std::string lastDir;
+    const std::lock_guard<std::mutex> guard(lock);
+    if (inHome != lastHome)
+    {
+        lastHome = inHome;
+        lastDir = inHome;
+        if (!SystemCodePageReads(inHome))
+        {
+            const std::string plain = PlainToolchainsDir(GetUserHomeDir());
+            if (!plain.empty())
+            {
+                lastDir = plain;
+            }
+        }
+    }
+    return lastDir;
+#else
+    return inHome;
+#endif
 }
 
 std::string EditorPaths::GetBoardPacksDir()
