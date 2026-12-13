@@ -176,6 +176,12 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   user, named by a number rather than the name. Tools already installed in the
   old folder are not moved (their own settings hold its path): install them
   again from the Build panel.
+- **Japanese and Chinese letters that break paths are caught.** In the
+  two-byte encodings of Japanese, Chinese and Korean Windows, some letters
+  (表, ソ, 能 in Japanese) end in the byte of `\`, which old tools take for a
+  folder break. A folder with one is now treated like one with letters the
+  tools cannot read: board builds say so first, and board tools install
+  elsewhere when the user's own folder has one.
 - **A device build warns before it makes paths Windows would stop.** Each
   backend says how deep its build goes (`ITargetBuilder::LongestBuildPath`,
   measured from real builds: ESP-IDF and Tactility 236 characters past the

@@ -278,6 +278,13 @@ TEST(BuildHelp, LettersOutsideTheCodePage)
     EXPECT_TRUE(FitsCodePage(greek, 65001));
     EXPECT_TRUE(FitsCodePage("C:/Users/" + Utf8(u8"José") + "/game", 1252));
     EXPECT_FALSE(FitsCodePage("C:/" + Utf8(u8"ゲーム"), 1252));
+
+    // Japanese letters on a Japanese Windows fit, but those whose second
+    // byte is the one of \ (表, ソ) still break a path.
+    EXPECT_TRUE(FitsCodePage("C:/" + Utf8(u8"ゲーム") + "/" + Utf8(u8"日本"), 932));
+    EXPECT_FALSE(FitsCodePage("C:/" + Utf8(u8"表示"), 932));
+    EXPECT_FALSE(FitsCodePage("C:/" + Utf8(u8"ソフト"), 932));
+    EXPECT_TRUE(FitsCodePage("C:/" + Utf8(u8"表示"), 65001));
 }
 
 TEST(BuildHelp, AnyLanguageIsFineWhenTheToolsReadIt)

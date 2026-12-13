@@ -60,7 +60,30 @@ bool SystemCodePageReads(const std::string& utf8Path)
     BOOL replaced = FALSE;
     const int length =
         WideCharToMultiByte(codePage, WC_NO_BEST_FIT_CHARS, wide.data(), wideLength, nullptr, 0, nullptr, &replaced);
-    return length > 0 && !replaced;
+    if (length <= 0 || replaced)
+    {
+        return false;
+    }
+    // In the two-byte code pages of Japanese (932), Chinese (936, 950) and
+    // Korean (949) Windows, some letters' second byte is 0x5C, the byte of
+    // '\\' (in Japanese, 表, ソ and 能 among them). A program that reads its
+    // paths a byte at a time takes it for a folder break, so those letters
+    // break the path even where they fit.
+    std::string encoded(static_cast<size_t>(length), '\0');
+    WideCharToMultiByte(codePage, WC_NO_BEST_FIT_CHARS, wide.data(), wideLength, encoded.data(), length, nullptr,
+                        nullptr);
+    for (size_t i = 0; i + 1 < encoded.size(); ++i)
+    {
+        if (IsDBCSLeadByteEx(codePage, static_cast<BYTE>(encoded[i])))
+        {
+            if (encoded[i + 1] == '\\')
+            {
+                return false;
+            }
+            ++i;
+        }
+    }
+    return true;
 }
 
 // A folder for the board tools with letters they read, for a user whose own
