@@ -655,6 +655,17 @@ void EditorApp::DrawMenuBar()
                 {
                     SDL_OpenURL(("https://dekiengine.com/" + folder + "donate/").c_str());
                 }
+                // Only while something is left on it.
+                if (ProjectChecksLeft() > 0)
+                {
+                    ImGui::Separator();
+                    char label[96];
+                    snprintf(label, sizeof(label), Tr("After the update (%d)..."), ProjectChecksLeft());
+                    if (ImGui::MenuItem((std::string(label) + "###AfterTheUpdate").c_str()))
+                    {
+                        ShowProjectChecks();
+                    }
+                }
                 ImGui::Separator();
                 // One file to send with a problem: the logs, the system and
                 // the project's package lists.

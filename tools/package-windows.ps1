@@ -394,6 +394,13 @@ foreach ($d in (Resolve-MingwDlls $toolBins)) {
 }
 Write-Host "    + $toolDlls build tool DLLs"
 
+# --- paths in any language -------------------------------------------------
+# After stripping and after every program is in place: the linker and its
+# fellows are told to read paths as UTF-8, so a project in a folder named in
+# Greek, Japanese or anything else builds whatever the PC's own language is.
+Write-Host "==> Making the toolchain read paths in any language"
+& (Join-Path $PSScriptRoot 'set-utf8-codepage.ps1') -Root $TC
+
 # --- sanity check ----------------------------------------------------------
 # The whole point is that this works on a machine with nothing installed, so
 # prove it here rather than shipping and finding out: compile with C++26
@@ -412,6 +419,19 @@ try {
     $env:PATH = "$TC\bin"
     & "$TC\bin\g++.exe" -std=c++26 -freflection $probeCc -o $probeOut 2>&1 | ForEach-Object { "    $_" }
     $rc = $LASTEXITCODE
+    # The same into a folder named in Greek, by its full path, and an archive
+    # of it: what a project there asks of the compiler, linker and ar.
+    $greek = -join [char[]](0x393, 0x3B9, 0x3CE, 0x3C1, 0x3B3, 0x3BF, 0x3C2)
+    $greekDir = Join-Path ([System.IO.Path]::GetTempPath()) "deki-tc-check-$PID-$greek"
+    New-Item -ItemType Directory -Force -Path $greekDir | Out-Null
+    $greekRc = 0
+    & "$TC\bin\g++.exe" -std=c++26 -c $probeCc -o "$greekDir\probe.o" 2>&1 | ForEach-Object { "    $_" }
+    if ($LASTEXITCODE -ne 0) { $greekRc = 1 }
+    & "$TC\bin\g++.exe" "$greekDir\probe.o" -o "$greekDir\probe.exe" 2>&1 | ForEach-Object { "    $_" }
+    if ($LASTEXITCODE -ne 0) { $greekRc = 1 }
+    & "$TC\bin\ar.exe" rcs "$greekDir\libprobe.a" "$greekDir\probe.o" 2>&1 | ForEach-Object { "    $_" }
+    if ($LASTEXITCODE -ne 0) { $greekRc = 1 }
+    Remove-Item $greekDir -Recurse -Force -ErrorAction SilentlyContinue
     # The build tools have DLLs of their own; a missing one fails before any output.
     $toolRc = 0
     foreach ($tool in @('cmake.exe','ninja.exe')) {
@@ -427,6 +447,9 @@ try {
 Remove-Item $probeCc, $probeOut -Force -ErrorAction SilentlyContinue
 if ($rc -ne 0) {
     Write-Error "The bundled toolchain could not compile with an empty PATH - the bundle is incomplete."
+}
+if ($greekRc -ne 0) {
+    Write-Error "The bundled toolchain could not build in a folder named in Greek - see tools/set-utf8-codepage.ps1."
 }
 if ($toolRc -ne 0) {
     Write-Error "A bundled build tool could not run with an empty PATH - the bundle is incomplete."

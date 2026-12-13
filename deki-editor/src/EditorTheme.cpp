@@ -2466,6 +2466,22 @@ bool SchematicBeginCombo(const char* id, const char* preview)
         // window edges while the label keeps its inset (as in the menu
         // dropdowns). Popped in SchematicEndCombo.
         ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(2.0f * ImGui::GetStyle().FramePadding.x, 8.0f * dpi));
+        // The row of the current choice is tinted, so an open list shows
+        // where it stands; the theme's own selected colour is transparent.
+        // Callers that draw their own rows get this too, as long as they pass
+        // `selected` to Selectable. Popped in SchematicEndCombo.
+        ImGui::PushStyleColor(ImGuiCol_Header, ImVec4(Palette::Accent.x, Palette::Accent.y, Palette::Accent.z, 0.14f));
+    }
+
+    // While its list is open the box is outlined in the accent, fading with
+    // the chevron's turn, so it is plain which field the list belongs to. A
+    // borderless box (the toolbar's) stays borderless.
+    if (openT > 0.01f && ImGui::GetStyle().FrameBorderSize > 0.0f)
+    {
+        w->DrawList->AddRect(
+            boxMin, boxMax,
+            ImGui::ColorConvertFloat4ToU32(ImVec4(Palette::Accent.x, Palette::Accent.y, Palette::Accent.z, openT)),
+            ImGui::GetStyle().FrameRounding);
     }
 
     if (preview && preview[0])
@@ -2492,8 +2508,51 @@ bool SchematicBeginCombo(const char* id, const char* preview)
 
 void SchematicEndCombo()
 {
-    ImGui::PopStyleVar();  // ItemSpacing pushed in SchematicBeginCombo
+    // Header and ItemSpacing, pushed in SchematicBeginCombo.
+    ImGui::PopStyleColor();
+    ImGui::PopStyleVar();
     ImGui::EndCombo();
+}
+
+// One row of a dropdown's list: the label, and for the current choice an
+// accent tick at the row's right edge. `labelWidth` is the widest label in
+// the list; every row asks for that plus room for the tick, so the list is
+// wide enough that a tick never sits on a label.
+static bool ComboRow(const char* label, bool selected, float labelWidth)
+{
+    const float dpi = ImGui::GetStyle().FontScaleDpi;
+    const ImVec2 tickSize = ImGui::CalcTextSize(ICON_TI_CHECK);
+    const float tickRoom = tickSize.x + 14.0f * dpi;
+
+    const bool pressed =
+        ImGui::Selectable(label, selected, ImGuiSelectableFlags_SpanAvailWidth, ImVec2(labelWidth + tickRoom, 0.0f));
+    if (selected)
+    {
+        const ImVec2 rowMin = ImGui::GetItemRectMin();
+        const ImVec2 rowMax = ImGui::GetItemRectMax();
+        // The row's highlight runs past the content edge by half the item
+        // spacing; the tick is placed from the content edge, in line with
+        // where the labels' own inset ends on the left.
+        const float right = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        ImGui::GetWindowDrawList()->AddText(ImVec2(right - tickSize.x, (rowMin.y + rowMax.y - tickSize.y) * 0.5f),
+                                            ImGui::ColorConvertFloat4ToU32(Palette::Accent), ICON_TI_CHECK);
+        ImGui::SetItemDefaultFocus();
+    }
+    return pressed;
+}
+
+// The widest of a list's labels, as drawn (the text before any "##").
+static float ComboLabelWidth(const char* const labels[], int count)
+{
+    float width = 0.0f;
+    for (int i = 0; i < count; ++i)
+    {
+        if (labels[i])
+        {
+            width = ImMax(width, ImGui::CalcTextSize(labels[i], nullptr, true).x);
+        }
+    }
+    return width;
 }
 
 // A flat, toolbar-styled box: transparent frame, subtle white hover (the same
@@ -2584,17 +2643,13 @@ bool SchematicToolbarCombo(const char* id, int* currentIndex, const char* items,
     bool changed = false;
     if (SchematicBeginToolbarCombo(id, preview, height, leftDivider))
     {
+        const float labelWidth = ComboLabelWidth(item, count);
         for (int i = 0; i < count; ++i)
         {
-            const bool selected = (i == *currentIndex);
-            if (ImGui::Selectable(item[i], selected, ImGuiSelectableFlags_SpanAvailWidth) && *currentIndex != i)
+            if (ComboRow(item[i], i == *currentIndex, labelWidth) && *currentIndex != i)
             {
                 *currentIndex = i;
                 changed = true;
-            }
-            if (selected)
-            {
-                ImGui::SetItemDefaultFocus();
             }
         }
         SchematicEndToolbarCombo();
@@ -2615,21 +2670,23 @@ bool SchematicCombo(const char* id, int* currentIndex, const char* const items[]
     bool changed = false;
     if (SchematicBeginCombo(id, preview))
     {
+        // The rows span the list (ComboRow), so with the ItemSpacing pushed
+        // in SchematicBeginCombo the hover and selected highlights reach both
+        // popup edges.
+        float labelWidth = 0.0f;
         for (int i = 0; i < count; ++i)
         {
-            const bool selected = (i == *currentIndex);
-            // SpanAvailWidth, so the hover/selected highlight fills the row
-            // (with the ItemSpacing pushed in SchematicBeginCombo, it reaches
-            // both popup edges).
-            if (ImGui::Selectable(items[i] ? TrLabel(items[i]) : "", selected, ImGuiSelectableFlags_SpanAvailWidth) &&
-                *currentIndex != i)
+            if (items[i])
+            {
+                labelWidth = ImMax(labelWidth, ImGui::CalcTextSize(Tr(items[i]), nullptr, true).x);
+            }
+        }
+        for (int i = 0; i < count; ++i)
+        {
+            if (ComboRow(items[i] ? TrLabel(items[i]) : "", i == *currentIndex, labelWidth) && *currentIndex != i)
             {
                 *currentIndex = i;
                 changed = true;
-            }
-            if (selected)
-            {
-                ImGui::SetItemDefaultFocus();
             }
         }
         SchematicEndCombo();

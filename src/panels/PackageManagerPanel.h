@@ -13,6 +13,7 @@
 #include <set>
 
 class PackageManager;
+struct ImVec4;
 
 namespace DekiEditor
 {
@@ -89,8 +90,29 @@ private:
 public:
 private:
     void DrawToolbar();
+    /// All, Installed, Updates and Available as tabs under the toolbar.
+    void DrawFilterTabs();
+    /// The ids of the installed packages this editor can update, core
+    /// dependencies left out.
+    std::vector<std::string> PackagesToUpdate() const;
+    /// Updates each of PackagesToUpdate() to the registry's latest, then
+    /// saves and rebuilds once. Blocks while the installer's git runs.
+    void UpdateAllPackages();
     void DrawPackageList();
     void DrawPackageDetails();
+    /// Empty vertical space of `cssPx` pixels at 100% scale: the panel's one
+    /// way to keep text clear of the buttons and fields around it.
+    void Gap(float cssPx) const;
+    /// A rounded, tinted chip with the package's state in it.
+    void StateChip(const std::string& text, const ImVec4& colour) const;
+    /// The state line and the Install, Update and Uninstall buttons, at the
+    /// top of the details pane.
+    void DrawPackageActions(PackageEntry& pkg, bool isCoreDep);
+    /// The newest version the registry names for the package, or "" when it
+    /// names none (a package added by URL).
+    std::string LatestVersionOf(const PackageEntry& pkg) const;
+    /// Installs that version of the selected package, as the buttons do.
+    void InstallVersion(const std::string& version);
     void DrawAddPackagePopup();
     void RefreshPackages();
 
@@ -105,6 +127,8 @@ private:
     std::unique_ptr<PackageManager> m_PackageManager;
 
     PackageEntry* m_SelectedPackage = nullptr;
+    // The id to select again once a refresh has rebuilt the list; "" for none.
+    std::string m_ReselectId;
 
     // The stripper's last plan (services/FeatureResolver), recomputed when the
     // build asks for defines or the details view finds it stale. Mutable
@@ -120,7 +144,8 @@ private:
     char m_SearchFilter[256] = "";
     char m_AddPackageUrl[512] = "";
     char m_VersionInput[128] = "";    // version or branch typed by hand
-    int m_FilterMode = 0;             // 0 = All, 1 = Installed, 2 = Available
+    // 0 = All, 1 = Installed, 2 = Available, 3 = Updates
+    int m_FilterMode = 0;
     int m_VersionMode = 0;            // 0 = version, 1 = branch
     float m_LeftPanelWidth = 280.0f;  // splitter width of the list pane
     bool m_NeedsRefresh = true;

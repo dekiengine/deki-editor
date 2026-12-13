@@ -11,10 +11,15 @@
 # Used by tools/package-windows.ps1 (its project check), the release workflow
 # and CI.
 #
-# Usage: tools\ci\first-install-check.ps1 -Archive <DekiEditor-*.zip> [-Master] [-Firmware] [-KeepRoot]
+# Usage: tools\ci\first-install-check.ps1 -Archive <DekiEditor-*.zip> [-Master] [-Firmware] [-Demo] [-KeepRoot]
 #   -Master    each package of the new project at its master branch rather
 #              than the registry's release, as CI tests an editor with
 #   -Firmware  also build the project as a desktop program (native_simulator)
+#   -Demo      also download the Deki Demo as GitHub's "Download ZIP" gives it
+#              and build it, in a folder with a space in its name. The demo
+#              uses nearly every official package, so a file the archive
+#              should carry and does not fails here, not on a user's PC
+#   -DemoUrl   where the demo's ZIP is (default: its master branch)
 #   -Root      the folder to unpack, keep the user profile and make the project
 #              in (default: a new one in the temp folder)
 #   -KeepRoot  leave the unpacked archive and project for a look afterwards
@@ -24,6 +29,8 @@ param(
     [Parameter(Mandatory)] [string]$Archive,
     [switch]$Master,
     [switch]$Firmware,
+    [switch]$Demo,
+    [string]$DemoUrl = 'https://github.com/dekiengine/deki-demo/archive/refs/heads/master.zip',
     [string]$Root = "",
     [switch]$KeepRoot
 )
@@ -80,10 +87,29 @@ try {
     if ($Firmware) {
         Invoke-Editor @('--build-firmware', '--platform', 'native_simulator', $project)
     }
+    if ($Demo) {
+        Write-Host "==> The Deki Demo, as downloaded from GitHub"
+        # A space in the path, as "My Projects" or a user's own name has.
+        $demoRoot = Join-Path $root 'My Projects'
+        New-Item -ItemType Directory -Force -Path $demoRoot | Out-Null
+        $demoZip = Join-Path $root 'deki-demo.zip'
+        $ProgressPreference = 'SilentlyContinue'
+        Invoke-WebRequest -Uri $DemoUrl -OutFile $demoZip -UseBasicParsing
+        & $tar -x -f $demoZip -C $demoRoot
+        if ($LASTEXITCODE -ne 0) { throw "$tar could not unpack the demo from $DemoUrl" }
+        $demoProject = Get-ChildItem $demoRoot -Directory | Select-Object -First 1
+        if (-not $demoProject) { throw "No project folder in the demo's ZIP ($DemoUrl)" }
+        Invoke-Editor @('--build-code', $demoProject.FullName)
+    }
 } catch {
     $failure = $_.Exception.Message
     $log = Join-Path $env:APPDATA 'DekiEditor\Editor.log'
-    if (Test-Path $log) { Get-Content $log -Tail 80 | Write-Host }
+    if (Test-Path $log) {
+        Get-Content $log -Tail 80 | Write-Host
+        # The plain-words reason last, where a reader of the job's output looks first.
+        Get-Content $log | Where-Object { $_ -match 'Build failed: ' } |
+            Select-Object -Last 3 | Write-Host
+    }
 } finally {
     foreach ($name in $saved.Keys) {
         if ($null -eq $saved[$name]) { Remove-Item "Env:$name" -ErrorAction SilentlyContinue }

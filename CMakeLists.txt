@@ -619,6 +619,8 @@ set(EDITOR_TESTABLE_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/MemoryReport.cpp
     # ProblemReportTests: the zip a user sends with a problem, and what goes in it.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/ProblemReport.cpp
+    # BuildHelpTests: a failed build in plain words, and what to do about it.
+    ${CMAKE_CURRENT_SOURCE_DIR}/src/services/BuildHelp.cpp
     # BuildRecoveryTests: how a project build recovers from a build folder
     # that no longer fits.
     ${CMAKE_CURRENT_SOURCE_DIR}/src/services/hot_reload/BuildRecovery.cpp
@@ -728,6 +730,7 @@ set(EDITOR_SOURCES
     src/services/EditorLogFile.h
     src/services/ProblemReport.cpp
     src/services/ProblemReport.h
+    src/services/BuildHelp.h
     src/services/ProjectLock.cpp
     src/services/ProjectLock.h
     src/services/LiveSession.cpp

@@ -25,6 +25,7 @@
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+#include <string_view>
 #include <future>
 #include <chrono>
 #include <nlohmann/json.hpp>
@@ -47,12 +48,24 @@ std::string Format(const char* format, const std::string& value)
     return buf;
 }
 
-// The names FeatureStateName() gives, marked for the translation table; the
-// details view shows them through Tr().
-[[maybe_unused]] constexpr const char* kFeatureStateNames[] = { TrMark("required"), TrMark("pinned on"),
-                                                                TrMark("used"),     TrMark("kept"),
-                                                                TrMark("on"),       TrMark("forced off"),
-                                                                TrMark("stripped"), TrMark("off") };
+// What a feature's state means for a device build, in plain words: whether
+// it goes in, and why. FeatureStateName() gives the short names the command
+// line prints; the details view shows these.
+const char* FeatureStateWords(FeatureState state)
+{
+    switch (state)
+    {
+        case FeatureState::Required: return TrMark("Always included");
+        case FeatureState::Pinned: return TrMark("Included: your choice");
+        case FeatureState::Used: return TrMark("Used by your project");
+        case FeatureState::Kept: return TrMark("Needed by another feature");
+        case FeatureState::DefaultOn: return TrMark("Included");
+        case FeatureState::ForcedOff: return TrMark("Left out: your choice");
+        case FeatureState::Stripped: return TrMark("Not used, so left out");
+        case FeatureState::DefaultOff: return TrMark("Left out until you include it");
+    }
+    return "";
+}
 
 // Packs a theme colour into EditorUI's RGBA word for PushStyleColor.
 inline uint32_t Pack(const ImVec4& c)
@@ -92,8 +105,21 @@ void PackageManagerPanel::Draw()
     {
         if (m_NeedsRefresh)
         {
+            // A refresh reloads the list from the project, which drops the
+            // registry's packages and the selection. Ask for the registry
+            // again (its cache answers) and remember what was selected, so
+            // the list stays whole and the package just installed or updated
+            // stays on screen with its new state.
+            if (m_SelectedPackage && m_ReselectId.empty())
+            {
+                m_ReselectId = m_SelectedPackage->id;
+            }
             RefreshPackages();
             m_NeedsRefresh = false;
+            if (!m_RegistryFetching)
+            {
+                m_RegistryFetchedOnce = false;
+            }
         }
 
         // Fetch the registry index on first open (from the cache when it can).
@@ -105,6 +131,24 @@ void PackageManagerPanel::Draw()
             {
                 FetchCustomRegistry(reg, false);
             }
+        }
+
+        // Once the list is whole again; a fetch still running may yet grow
+        // it, and that would move the entries.
+        if (!m_ReselectId.empty() && m_RegistryFetchedOnce && !m_RegistryFetching)
+        {
+            if (!m_SelectedPackage)
+            {
+                for (auto& pkg : m_PackageManager->GetPackages())
+                {
+                    if (pkg.id == m_ReselectId)
+                    {
+                        OnPackageSelected(&pkg);
+                        break;
+                    }
+                }
+            }
+            m_ReselectId.clear();
         }
 
         const float pad = m_App->Dpi(12.0f);
@@ -119,30 +163,8 @@ void PackageManagerPanel::Draw()
         else
         {
             DrawToolbar();
-
-            // Search and filter share one row: the Asset Browser's borderless
-            // search field on the left, the filter dropdown in a slot it reserves
-            // on the right, and a full-width hairline under both.
-            float slotX = 0.0f, slotY = 0.0f, slotW = 0.0f, slotH = 0.0f;
-            DekiEditor::SearchField("##search", m_SearchFilter, sizeof(m_SearchFilter), m_App->Dpi(140.0f),
-                                    /*bottomBorder*/ true, &slotX, &slotY, &slotW, &slotH);
-
-            // Fill the slot with a flat dropdown styled like the toolbar's cells,
-            // then put the cursor back below the row for the rest of the panel.
-            float belowX = 0.0f, belowY = 0.0f;
-            ui.GetCursorScreenPos(&belowX, &belowY);
-            ui.SetCursorScreenPos(slotX, slotY);
-            ui.SetNextItemWidth(slotW);
-            static constexpr const char* kFilters[] = { TrMark("All"), TrMark("Installed"), TrMark("Available") };
-            std::string filterItems;
-            for (const char* filter : kFilters)
-            {
-                filterItems += Tr(filter);
-                filterItems += '\0';
-            }
-            DekiEditor::SchematicToolbarCombo("##filter", &m_FilterMode, filterItems.c_str(), slotH,
-                                              /*leftDivider*/ true);
-            ui.SetCursorScreenPos(belowX, belowY);
+            DrawFilterTabs();
+            DekiEditor::SearchField("##search", m_SearchFilter, sizeof(m_SearchFilter), 0.0f, /*bottomBorder*/ true);
 
             ui.Spacing();
             ui.Indent(pad);
@@ -236,26 +258,215 @@ void PackageManagerPanel::DrawToolbar()
 {
     auto& ui = EditorUI::Get();
 
-    // Full-width toolbar in the Console's style. Refresh also fetches the
-    // registry index to check for updates, and is disabled while a fetch runs.
+    // Full-width toolbar in the Console's style, each cell an icon and what
+    // it does in words. Checking for updates fetches the registry index and
+    // is disabled while a fetch runs.
+    //
+    // A panel too narrow for the words shows the icons alone, with the words
+    // as tooltips, so no cell is ever cut off or pushed out of sight.
+    const int updates = static_cast<int>(PackagesToUpdate().size());
+    const std::string addPackage = Tr("Add Package");
+    const std::string addRegistry = Tr("Add Registry");
+    const std::string check = m_RegistryFetching ? Tr("Checking for updates...") : Tr("Check for updates");
+    const std::string updateAll = std::string(Tr("Update all")) + " (" + std::to_string(updates) + ")";
+
+    float toolbarRoom = 0.0f;
+    ui.GetContentRegionAvail(&toolbarRoom, nullptr);
+    const float cellChrome = m_App->Dpi(22.0f);
+    float wordsWidth = 0.0f;
+    auto wordsCell = [](const char* icon, const std::string& text) { return std::string(icon) + "  " + text; };
+    wordsWidth += ImGui::CalcTextSize(wordsCell(ICON_TI_PLUS, addPackage).c_str()).x + cellChrome;
+    wordsWidth += ImGui::CalcTextSize(wordsCell(ICON_TI_DATABASE_PLUS, addRegistry).c_str()).x + cellChrome;
+    wordsWidth += ImGui::CalcTextSize(wordsCell(ICON_TI_REFRESH, check).c_str()).x + cellChrome;
+    if (updates > 0)
+    {
+        wordsWidth += ImGui::CalcTextSize(wordsCell(ICON_TI_CIRCLE_ARROW_UP, updateAll).c_str()).x + cellChrome;
+    }
+    const bool words = wordsWidth <= toolbarRoom;
+
+    auto cell = [&](const char* id, const char* icon, const std::string& text, bool enabled) -> bool
+    {
+        if (words)
+        {
+            return ui.ToolbarButton(wordsCell(icon, text).c_str(), enabled);
+        }
+        return ui.ToolbarIconButton((std::string("##") + id).c_str(), icon, text.c_str(), enabled);
+    };
+
     ui.BeginToolbar();
-    if (ui.ToolbarIconButton("##addPackage", ICON_TI_PLUS, Tr("Add Package"), true))
+    if (cell("addPackage", ICON_TI_PLUS, addPackage, true))
     {
         m_ShowAddPopup = true;
         m_AddPackageUrl[0] = '\0';
     }
-    if (ui.ToolbarIconButton("##addRegistry", ICON_TI_DATABASE_PLUS, Tr("Add Registry"), true))
+    if (cell("addRegistry", ICON_TI_DATABASE_PLUS, addRegistry, true))
     {
         m_ShowAddRegistryPopup = true;
         m_AddRegistryUrl[0] = '\0';
     }
-    if (ui.ToolbarIconButton("##refreshPackages", ICON_TI_REFRESH,
-                             m_RegistryFetching ? Tr("Checking for updates...") : Tr("Refresh"), !m_RegistryFetching))
+    if (cell("refreshPackages", ICON_TI_REFRESH, check, !m_RegistryFetching))
     {
         m_NeedsRefresh = true;
         FetchRegistryIndex(true);
     }
+    if (updates > 0 && cell("updateAll", ICON_TI_CIRCLE_ARROW_UP, updateAll, true))
+    {
+        UpdateAllPackages();
+    }
     ui.EndToolbar();
+}
+
+void PackageManagerPanel::DrawFilterTabs()
+{
+    auto& ui = EditorUI::Get();
+
+    int installed = 0;
+    int updates = 0;
+    for (const auto& pkg : m_PackageManager->GetPackages())
+    {
+        if (pkg.isInstalled)
+        {
+            ++installed;
+        }
+        if (HasUpdateAvailable(pkg))
+        {
+            ++updates;
+        }
+    }
+
+    // One tab per filter, with how many packages it holds where that helps:
+    // the number on Updates is what tells the user there is something to do.
+    auto tab = [&](const char* text, int count, int mode)
+    {
+        std::string label = Tr(text);
+        if (count > 0)
+        {
+            label += " (" + std::to_string(count) + ")";
+        }
+        if (ui.TabLink(label.c_str(), m_FilterMode == mode))
+        {
+            m_FilterMode = mode;
+        }
+    };
+
+    ui.BeginTabLinks();
+    tab(TrMark("All"), 0, 0);
+    tab(TrMark("Installed"), installed, 1);
+    tab(TrMark("Updates"), updates, 3);
+    tab(TrMark("Available"), 0, 2);
+    ui.EndTabLinks();
+}
+
+std::vector<std::string> PackageManagerPanel::PackagesToUpdate() const
+{
+    std::vector<std::string> ids;
+
+    IPackageInstaller* installer = nullptr;
+    if (auto* project = m_App->GetProject())
+    {
+        installer = m_PackageManager->GetInstallerForProject(project->GetPath());
+    }
+
+    for (const auto& pkg : m_PackageManager->GetPackages())
+    {
+        if (!HasUpdateAvailable(pkg) || pkg.id.empty())
+        {
+            continue;
+        }
+        if (installer && installer->IsCoreDependency(pkg.name))
+        {
+            continue;
+        }
+        // A latest release made for a newer editor is not an update this
+        // editor can take.
+        if (const auto minEngine = m_LatestMinEngines.find(pkg.id);
+            minEngine != m_LatestMinEngines.end() && !DekiPackageInstaller::ReleaseFitsThisEditor(minEngine->second))
+        {
+            continue;
+        }
+        ids.push_back(pkg.id);
+    }
+    return ids;
+}
+
+void PackageManagerPanel::UpdateAllPackages()
+{
+    auto* project = m_App->GetProject();
+    if (!project)
+    {
+        return;
+    }
+    const std::string projectPath = project->GetPath();
+
+    int updated = 0;
+    bool dekiPackage = false;
+    std::string failure;
+
+    // By id, looked up again each time: an install can change the list.
+    for (const std::string& id : PackagesToUpdate())
+    {
+        PackageEntry* pkg = nullptr;
+        for (auto& candidate : m_PackageManager->GetPackages())
+        {
+            if (candidate.id == id)
+            {
+                pkg = &candidate;
+                break;
+            }
+        }
+        const auto latest = m_LatestVersions.find(id);
+        if (!pkg || latest == m_LatestVersions.end())
+        {
+            continue;
+        }
+
+        const std::string shownName = pkg->displayName.empty() ? id : pkg->displayName;
+        std::string whyNot;
+        IPackageInstaller* installer = m_PackageManager->GetInstallerFor(*pkg, projectPath, whyNot);
+        if (!installer)
+        {
+            failure = shownName + ": " + whyNot;
+            continue;
+        }
+
+        bool ok = false;
+        std::string message;
+        m_PackageManager->InstallWithDependencies(projectPath, *pkg, latest->second, installer,
+                                                  [&ok, &message](bool success, const std::string& msg)
+                                                  {
+                                                      ok = success;
+                                                      message = msg;
+                                                  });
+        if (ok)
+        {
+            ++updated;
+            dekiPackage = dekiPackage || installer->GetId() == PackageManager::kDekiInstallerId;
+        }
+        else
+        {
+            failure = shownName + ": " + message;
+        }
+    }
+
+    m_SelectedPackage = nullptr;
+    if (updated > 0)
+    {
+        AfterInstall(projectPath, dekiPackage);
+    }
+    m_NeedsRefresh = true;
+
+    if (!failure.empty())
+    {
+        m_StatusMessage = Format(Tr("Update failed: %s"), failure);
+        Toast::Push(Toast::Level::Error, Tr("Update all"), m_StatusMessage, 20.0f);
+    }
+    else
+    {
+        char text[96];
+        std::snprintf(text, sizeof(text), Tr("Packages updated: %d"), updated);
+        m_StatusMessage = text;
+        Toast::Push(Toast::Level::Success, Tr("Update all"), m_StatusMessage);
+    }
 }
 
 void PackageManagerPanel::DrawPackageList()
@@ -303,16 +514,25 @@ void PackageManagerPanel::DrawPackageList()
         {
             return true;
         }
+        if (m_FilterMode == 3 && !HasUpdateAvailable(pkg))
+        {
+            return true;
+        }
         return false;
     };
 
     // Group header: a small, bold, dim label with a little space above.
     auto groupHeader = [&](const char* label)
     {
+        // In by the cards' own inner padding, so the group's name and the
+        // names under it share a left edge.
+        const float cardPadding = m_App->Dpi(10.0f);
         ui.Spacing();
+        ui.Indent(cardPadding);
         ui.PushBoldFont();
         TextCol(ui, Palette::Dim2, label);
         ui.PopFont();
+        ui.Unindent(cardPadding);
     };
 
     // A running number per card, used as its ImGui id. Package ids are not
@@ -365,6 +585,26 @@ void PackageManagerPanel::DrawPackageList()
                               isSelected, Pack(subCol)))
         {
             OnPackageSelected(&pkg);
+        }
+
+        // The same state as an icon at the row's right edge, so the list can
+        // be read at a glance: a tick when installed, an arrow when there is
+        // an update, a download mark when it can be added.
+        {
+            const char* stateIcon = ICON_TI_DOWNLOAD;
+            ImVec4 stateCol = Palette::Dim2;
+            if (pkg.isInstalled)
+            {
+                const bool update = !isCoreDep && HasUpdateAvailable(pkg);
+                stateIcon = update ? ICON_TI_CIRCLE_ARROW_UP : ICON_TI_CHECK;
+                stateCol = subCol;
+            }
+            const ImVec2 rowMin = ImGui::GetItemRectMin();
+            const ImVec2 rowMax = ImGui::GetItemRectMax();
+            const ImVec2 iconSize = ImGui::CalcTextSize(stateIcon);
+            ImGui::GetWindowDrawList()->AddText(
+                ImVec2(rowMax.x - iconSize.x - m_App->Dpi(12.0f), rowMin.y + (rowMax.y - rowMin.y - iconSize.y) * 0.5f),
+                Pack(stateCol), stateIcon);
         }
 
         // Tooltip listing the installed packages that depend on this one.
@@ -468,6 +708,16 @@ void PackageManagerPanel::DrawPackageList()
                   }
                   return true;
               });
+
+    // A filter that hides every package says so, so the empty list does not
+    // read as a failed load.
+    if (cardSeq == 0 && m_FilterMode == 3 && m_SearchFilter[0] == '\0')
+    {
+        ui.Spacing();
+        ui.Indent(m_App->Dpi(10.0f));
+        TextCol(ui, Palette::Dim, Tr("Every package is up to date."));
+        ui.Unindent(m_App->Dpi(10.0f));
+    }
 }
 
 void PackageManagerPanel::DrawPackageDetails()
@@ -478,9 +728,45 @@ void PackageManagerPanel::DrawPackageDetails()
     ui.Indent(pad);
     ui.Spacing();
 
+    // One left edge for the whole pane: where a section band puts its name
+    // and its rows. The header, the buttons and the facts are moved in to it,
+    // so nothing in the pane starts a few pixels left or right of the rest.
+    const float aligned = DekiEditor::SectionAlignedCursorX() - ImGui::GetCursorPosX();
+    ui.Indent(aligned);
+
+    // Every line of text in the pane wraps short of its right edge, so a
+    // narrow pane breaks a line instead of cutting it.
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - m_App->Dpi(16.0f));
+
     if (!m_SelectedPackage)
     {
-        TextCol(ui, Palette::Dim, Tr("Select a package to view details."));
+        // An icon and one line, centred, so an empty pane reads as "pick
+        // something" and not as a pane that failed to load.
+        const char* hint = Tr("Select a package to view details.");
+        const ImVec2 room = ImGui::GetContentRegionAvail();
+        const float usable = room.x - m_App->Dpi(16.0f);
+        auto centred = [&](const char* text)
+        {
+            const float width = ImGui::CalcTextSize(text).x;
+            if (width < usable)
+            {
+                ImGui::SetCursorPosX(ImGui::GetCursorPosX() + (usable - width) * 0.5f);
+            }
+            ImGui::TextUnformatted(text);
+        };
+        Gap((std::max)(0.0f, room.y * 0.3f) / (std::max)(0.01f, m_App->Dpi(1.0f)));
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim2);
+        // The icons live in the body font, so it is that one, enlarged.
+        ImGui::PushFont(nullptr, ImGui::GetFontSize() * 2.2f);
+        centred(ICON_TI_PACKAGE);
+        ImGui::PopFont();
+        ImGui::PopStyleColor();
+        Gap(8.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+        centred(hint);
+        ImGui::PopStyleColor();
+        ImGui::PopTextWrapPos();
+        ui.Unindent(aligned);
         ui.Unindent(pad);
         return;
     }
@@ -497,70 +783,97 @@ void PackageManagerPanel::DrawPackageDetails()
         }
     }
 
-    // Header: display name in bold, repo id dim.
-    ui.PushBoldFont();
-    ui.Text(pkg.displayName.c_str());
-    ui.PopFont();
-    TextCol(ui, Palette::Dim, pkg.name.c_str());
-
-    // The installed packages that depend on this one.
+    // Header: the name large, the repo id dim, then what the package is for.
+    // The description comes first because it is what decides an install.
+    //
+    // All of it wraps short of the pane's edge, which has no padding of its
+    // own, so a narrow pane breaks a long name or sentence instead of cutting
+    // it.
+    const float wrapAt = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - m_App->Dpi(16.0f);
+    ImGui::PushTextWrapPos(wrapAt);
+    if (g_FontDisplay)
     {
-        std::vector<std::string> parentNames;
+        ImGui::PushFont(g_FontDisplay, Fonts::CssPx(g_FontDisplay, 20.0f));
+    }
+    ImGui::TextUnformatted(pkg.displayName.c_str());
+    if (g_FontDisplay)
+    {
+        ImGui::PopFont();
+    }
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+    ImGui::TextUnformatted(pkg.name.c_str());
+    ImGui::PopStyleColor();
+
+    if (!pkg.description.empty())
+    {
+        Gap(8.0f);
+        ImGui::TextUnformatted(pkg.description.c_str());
+    }
+    ImGui::PopTextWrapPos();
+
+    DrawPackageActions(pkg, isCoreDep);
+
+    // The facts about the package as one table: a dim name in a fixed column
+    // and its value beside it, wrapped under itself. One shape for every row,
+    // so the eye finds a fact by its name.
+    const float factColumn = m_App->Dpi(92.0f);
+    bool anyFact = false;
+    auto fact = [&](const char* name, const std::string& value, const ImVec4& colour)
+    {
+        if (value.empty())
+        {
+            return;
+        }
+        if (anyFact)
+        {
+            Gap(5.0f);
+        }
+        anyFact = true;
+        const float rowX = ImGui::GetCursorPosX();
+        TextCol(ui, Palette::Dim, name);
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(rowX + factColumn);
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextUnformatted(value.c_str());
+        ImGui::PopStyleColor();
+    };
+    const ImVec4 plain = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+
+    // Required packages, by the names the list shows.
+    std::string needs;
+    for (const auto& dep : pkg.requiredPackages)
+    {
+        std::string depName = dep;
         for (const auto& p : m_PackageManager->GetPackages())
         {
-            if (!p.isInstalled)
+            if (p.id == dep && !p.displayName.empty())
             {
-                continue;
-            }
-            for (const auto& req : p.requiredPackages)
-            {
-                if (req == pkg.id)
-                {
-                    parentNames.push_back(!p.displayName.empty() ? p.displayName : p.id);
-                    break;
-                }
+                depName = p.displayName;
+                break;
             }
         }
-        if (!parentNames.empty())
-        {
-            std::string names;
-            for (size_t n = 0; n < parentNames.size(); ++n)
-            {
-                if (n)
-                {
-                    names += ", ";
-                }
-                names += parentNames[n];
-            }
-            const std::string label = std::string(ICON_TI_LINK) + " " + Format(Tr("Dependency of %s"), names);
-            TextCol(ui, Palette::Accent, label.c_str());
-        }
+        needs += (needs.empty() ? "" : ", ") + depName;
     }
+    fact(Tr("Requires"), needs, plain);
 
-    // Required packages, on one line, by the names the list shows.
-    if (!pkg.requiredPackages.empty())
+    // The installed packages that depend on this one.
+    std::string usedBy;
+    for (const auto& p : m_PackageManager->GetPackages())
     {
-        std::string needs;
-        for (const auto& dep : pkg.requiredPackages)
+        if (!p.isInstalled)
         {
-            std::string depName = dep;
-            for (const auto& p : m_PackageManager->GetPackages())
-            {
-                if (p.id == dep && !p.displayName.empty())
-                {
-                    depName = p.displayName;
-                    break;
-                }
-            }
-            needs += (needs.empty() ? "" : ", ") + depName;
+            continue;
         }
-        ui.Spacing();
-        TextCol(ui, Palette::Dim, Tr("Requires"));
-        ImGui::SameLine();
-        ui.Text(needs.c_str());
+        for (const auto& req : p.requiredPackages)
+        {
+            if (req == pkg.id)
+            {
+                usedBy += (usedBy.empty() ? "" : ", ") + (!p.displayName.empty() ? p.displayName : p.id);
+                break;
+            }
+        }
     }
-
-    DrawFeatures(pkg);
+    fact(Tr("Used by"), usedBy, Palette::Accent);
 
     // Framework and builder, shown only when the package relies on the active
     // platform's framework (it declares dependencies under that framework's
@@ -594,86 +907,38 @@ void PackageManagerPanel::DrawPackageDetails()
         {
             frameworkDisplay[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(frameworkDisplay[0])));
         }
-
-        ui.Spacing();
-        TextCol(ui, Palette::Dim, Tr("Framework"));
-        ui.Text(frameworkDisplay.c_str());
+        fact(Tr("Framework"), frameworkDisplay, plain);
 
         if (ITargetBuilder* builder = BuilderRegistry::Instance().GetBuilderForPlatform(*config))
         {
-            TextCol(ui, Palette::Dim, Tr("Builder"));
-            ui.Text(builder->GetName());
+            fact(Tr("Builder"), builder->GetName(), plain);
         }
     }
 
-    ui.Spacing();
-    ui.Separator();
-    ui.Spacing();
+    // Who made it, and where it lives.
+    fact(Tr("Author"), pkg.author, plain);
+    fact(Tr("License"), pkg.license, plain);
+    fact(Tr("URL"), pkg.url, Palette::Accent);
 
-    // Before the description: it decides whether the rest is worth reading.
-    // The registry carries the flag; the package's README says what is
-    // unsettled.
-    if (pkg.experimental)
+    if (anyFact)
     {
-        TextCol(ui, Palette::Amber, Tr("Experimental - its API and formats can change without a migration path."));
-        ui.Spacing();
-    }
-    if (const auto replaced = m_ReplacedBy.find(pkg.id); replaced != m_ReplacedBy.end())
-    {
-        if (replaced->second.empty())
-        {
-            TextCol(ui, Palette::Amber, Tr("Deprecated - it gets no more releases."));
-        }
-        else
-        {
-            char text[256];
-            std::snprintf(text, sizeof(text), Tr("Deprecated - use %s instead. It gets no more releases."),
-                          replaced->second.c_str());
-            TextCol(ui, Palette::Amber, text);
-        }
-        ui.Spacing();
+        Gap(12.0f);
     }
 
-    // Shown before the Install button. The installer makes the same check,
-    // but only after cloning the package; the registry already says which
-    // engine the package needs, so warn before the download.
-    if (const std::string problem = PackageCompatibilityProblem(pkg); !problem.empty())
-    {
-        TextCol(ui, Palette::Red, Format(Tr("Not compatible. %s."), problem).c_str());
-        ui.Spacing();
-    }
+    // The sections draw their own bands from the pane's margin.
+    ui.Unindent(aligned);
 
-    // Description and metadata.
-    if (!pkg.description.empty())
-    {
-        ui.TextWrapped(pkg.description.c_str());
-        ui.Spacing();
-    }
-    if (!pkg.author.empty())
-    {
-        ui.Text(Format(Tr("Author: %s"), pkg.author).c_str());
-    }
-    if (!pkg.license.empty())
-    {
-        ui.Text(Format(Tr("License: %s"), pkg.license).c_str());
-    }
-    if (!pkg.url.empty())
-    {
-        ui.Text(Tr("URL:"));
-        ui.SameLine();
-        TextCol(ui, Palette::Accent, pkg.url.c_str());
-    }
+    DrawFeatures(pkg);
 
     // Package Info (installed Deki packages).
     if (m_PackageDetails.loaded)
     {
-        ui.Spacing();
-        ui.Separator();
-        ui.Spacing();
+        DekiEditor::FullBleedSeparator();
+        Gap(6.0f);
 
         if (DekiEditor::SchematicSectionBegin("Package Info"))
         {
-            ui.Indent();
+            ui.Indent(aligned);
 
             char sources[64];
             snprintf(sources, sizeof(sources),
@@ -695,7 +960,8 @@ void PackageManagerPanel::DrawPackageDetails()
                 ui.Text(Format(Tr("Link Dependencies: %s"), depsStr).c_str());
             }
 
-            ui.Unindent();
+            Gap(8.0f);
+            ui.Unindent(aligned);
             DekiEditor::SchematicSectionEnd();
         }
 
@@ -703,7 +969,7 @@ void PackageManagerPanel::DrawPackageDetails()
         {
             if (DekiEditor::SchematicSectionBegin("Platform Dependencies"))
             {
-                ui.Indent();
+                ui.Indent(aligned);
 
                 for (const auto& [platform, deps] : m_PackageDetails.dependencies)
                 {
@@ -736,53 +1002,89 @@ void PackageManagerPanel::DrawPackageDetails()
                     }
                 }
 
-                ui.Unindent();
+                Gap(8.0f);
+                ui.Unindent(aligned);
                 DekiEditor::SchematicSectionEnd();
             }
         }
     }
 
-    ui.Spacing();
-    ui.Separator();
-    ui.Spacing();
+    DekiEditor::FullBleedSeparator();
+    Gap(6.0f);
 
-    // Install source, hidden for core dependencies: a Version or Branch
-    // dropdown styled like the inspector's enum fields, then the value below.
+    // Another version or a branch, for the few who need one. Closed while the
+    // registry names a version, since the buttons at the top then cover the
+    // usual cases; open when it names none, as this is then the only way in.
     if (!isCoreDep)
     {
-        TextCol(ui, Palette::Dim, Tr("Install from"));
-        ui.SetNextItemWidth(m_App->Dpi(160.0f));
-        // The combo translates its items.
-        static constexpr const char* kVersionModes[] = { TrMark("Version"), TrMark("Branch") };
-        ui.Combo("##versionMode", &m_VersionMode, kVersionModes, 2);
+        const bool registryNamesOne = !LatestVersionOf(pkg).empty();
+        if (DekiEditor::SchematicSectionBegin("Other version", registryNamesOne ? 0 : ImGuiTreeNodeFlags_DefaultOpen))
+        {
+            ui.Indent(aligned);
 
-        ui.Spacing();
+            float fieldRoom = 0.0f;
+            ui.GetContentRegionAvail(&fieldRoom, nullptr);
+            fieldRoom = (std::max)(m_App->Dpi(60.0f), fieldRoom - m_App->Dpi(16.0f));
 
-        const char* hint = (m_VersionMode == 0) ? Tr("e.g. 1.2.7") : Tr("e.g. develop");
-        TextCol(ui, Palette::Dim, (m_VersionMode == 0) ? Tr("Version") : Tr("Branch"));
-        ui.SetNextItemWidth(m_App->Dpi(220.0f));
-        ui.InputTextWithHint("##version_input", hint, m_VersionInput, static_cast<int>(sizeof(m_VersionInput)));
+            Gap(6.0f);
+            TextCol(ui, Palette::Dim, Tr("Install from"));
+            Gap(3.0f);
+            ui.SetNextItemWidth((std::min)(m_App->Dpi(160.0f), fieldRoom));
+            // The combo translates its items.
+            static constexpr const char* kVersionModes[] = { TrMark("Version"), TrMark("Branch") };
+            ui.Combo("##versionMode", &m_VersionMode, kVersionModes, 2);
 
-        ui.Spacing();
+            Gap(10.0f);
+
+            const char* hint = (m_VersionMode == 0) ? Tr("e.g. 1.2.7") : Tr("e.g. develop");
+            TextCol(ui, Palette::Dim, (m_VersionMode == 0) ? Tr("Version") : Tr("Branch"));
+            Gap(3.0f);
+            ui.SetNextItemWidth((std::min)(m_App->Dpi(220.0f), fieldRoom));
+            ui.InputTextWithHint("##version_input", hint, m_VersionInput, static_cast<int>(sizeof(m_VersionInput)));
+
+            Gap(14.0f);
+
+            const bool typed = (m_VersionInput[0] != '\0');
+            if (!typed)
+            {
+                ui.BeginDisabled();
+            }
+            ui.PushButtonTextAlign(0.5f, 0.5f);
+            if (ui.Button(TrLabel("Install this one"), (std::min)(m_App->Dpi(160.0f), fieldRoom), 0.0f))
+            {
+                OnInstallClicked();
+            }
+            ui.PopStyleVar();
+            if (!typed)
+            {
+                ui.EndDisabled();
+            }
+            Gap(10.0f);
+
+            ui.Unindent(aligned);
+            DekiEditor::SchematicSectionEnd();
+        }
     }
 
-    // Action buttons with centred labels: accent for primary, red for destructive.
-    const float btnW = m_App->Dpi(110.0f);
-    ui.PushButtonTextAlign(0.5f, 0.5f);
-
+    // Editable: this project develops the package, not just uses it. Off
+    // (the default) means the editor owns the directory: local edits are
+    // stashed and the checkout goes back to the pinned version when the
+    // window regains focus.
     if (pkg.isInstalled)
     {
-        TextCol(ui, Palette::Dim, Format(Tr("Installed version: %s"), pkg.installedVersion).c_str());
-        ui.Spacing();
-
-        // Editable: this project develops the package, not just uses it. Off
-        // (the default) means the editor owns the directory: local edits are
-        // stashed and the checkout goes back to the pinned version when the
-        // window regains focus.
+        DekiEditor::FullBleedSeparator();
+        Gap(6.0f);
+        if (DekiEditor::SchematicSectionBegin("Development"))
         {
+            ui.Indent(aligned);
+            Gap(6.0f);
             bool editable = pkg.editable;
-            // A labelled checkbox is a property row, which translates its label.
-            if (ui.Checkbox(TrMark("Editable (I am developing this package)"), &editable))
+            const bool ticked = DekiEditor::SchematicCheckbox("##packageEditable", &editable);
+            ui.SameLine();
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - m_App->Dpi(16.0f));
+            ImGui::TextUnformatted(Tr("Editable (I am developing this package)"));
+            ImGui::PopTextWrapPos();
+            if (ticked)
             {
                 pkg.editable = editable;
                 if (auto* proj = m_App->GetProject())
@@ -794,70 +1096,268 @@ void PackageManagerPanel::DrawPackageDetails()
                     OnMarkedEditable(pkg);
                 }
             }
-            TextCol(ui, Palette::Dim,
-                    pkg.editable ? Tr("Your changes here are left alone.")
-                                 : Tr("Local changes here are stashed and reverted on focus."));
-            ui.Spacing();
+            Gap(4.0f);
+            ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x - m_App->Dpi(16.0f));
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+            ImGui::TextUnformatted(pkg.editable ? Tr("Your changes here are left alone.")
+                                                : Tr("Local changes here are stashed and reverted on focus."));
+            ImGui::PopStyleColor();
+            ImGui::PopTextWrapPos();
+            Gap(10.0f);
+            ui.Unindent(aligned);
+            DekiEditor::SchematicSectionEnd();
         }
+    }
 
-        if (isCoreDep)
+    ImGui::PopTextWrapPos();
+    ui.Unindent(pad);
+}
+
+void PackageManagerPanel::Gap(float cssPx) const
+{
+    ImGui::Dummy(ImVec2(0.0f, m_App->Dpi(cssPx)));
+}
+
+void PackageManagerPanel::StateChip(const std::string& text, const ImVec4& colour) const
+{
+    const ImVec2 textSize = ImGui::CalcTextSize(text.c_str());
+    const ImVec2 padding(m_App->Dpi(10.0f), m_App->Dpi(4.0f));
+    const ImVec2 size(textSize.x + padding.x * 2.0f, textSize.y + padding.y * 2.0f);
+
+    // A pane too narrow for the chip gets the same words as plain text, which
+    // wraps.
+    if (size.x > ImGui::GetContentRegionAvail().x - m_App->Dpi(16.0f))
+    {
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextUnformatted(text.c_str());
+        ImGui::PopStyleColor();
+        return;
+    }
+
+    const ImVec2 min = ImGui::GetCursorScreenPos();
+    const ImVec2 max(min.x + size.x, min.y + size.y);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled(min, max, ImGui::ColorConvertFloat4ToU32(ImVec4(colour.x, colour.y, colour.z, 0.13f)),
+                        size.y * 0.5f);
+    draw->AddRect(min, max, ImGui::ColorConvertFloat4ToU32(ImVec4(colour.x, colour.y, colour.z, 0.40f)), size.y * 0.5f);
+    draw->AddText(ImVec2(min.x + padding.x, min.y + padding.y), ImGui::ColorConvertFloat4ToU32(colour), text.c_str());
+    ImGui::Dummy(size);
+}
+
+// A version as the panel shows it: "v1.2.0" for a release, and a branch or
+// any other ref as it is.
+static std::string VersionLabel(const std::string& version)
+{
+    if (!version.empty() && std::isdigit(static_cast<unsigned char>(version[0])))
+    {
+        return "v" + version;
+    }
+    return version;
+}
+
+std::string PackageManagerPanel::LatestVersionOf(const PackageEntry& pkg) const
+{
+    if (const auto it = m_LatestVersions.find(pkg.id); it != m_LatestVersions.end() && !it->second.empty())
+    {
+        return it->second;
+    }
+    if (!pkg.availableVersions.empty())
+    {
+        return pkg.availableVersions.front();
+    }
+    return {};
+}
+
+void PackageManagerPanel::InstallVersion(const std::string& version)
+{
+    m_VersionMode = 0;
+    strncpy(m_VersionInput, version.c_str(), sizeof(m_VersionInput) - 1);
+    m_VersionInput[sizeof(m_VersionInput) - 1] = '\0';
+    OnInstallClicked();
+}
+
+void PackageManagerPanel::DrawPackageActions(PackageEntry& pkg, bool isCoreDep)
+{
+    auto& ui = EditorUI::Get();
+
+    Gap(12.0f);
+
+    const std::string latest = LatestVersionOf(pkg);
+    const bool hasUpdate = HasUpdateAvailable(pkg);
+
+    // Where the package stands, as a chip in the list's colours.
+    if (isCoreDep)
+    {
+        std::string line = Tr("Core dependency (managed by editor)");
+        if (!pkg.installedVersion.empty())
         {
-            TextCol(ui, Palette::Accent, Tr("Core dependency (managed by editor)"));
+            line += "  \xc2\xb7  " + VersionLabel(pkg.installedVersion);
         }
-        else
-        {
-            bool canUpdate = (m_VersionInput[0] != '\0');
-            if (!canUpdate)
-            {
-                ui.BeginDisabled();
-            }
-            if (ui.Button(TrLabel("Update"), btnW, 0.0f))
-            {
-                OnInstallClicked();
-            }
-            if (!canUpdate)
-            {
-                ui.EndDisabled();
-            }
-
-            ui.SameLine();
-
-            const ImVec4 red = Palette::Red;
-            ui.PushStyleColor(EditorUI::Col::Button, Pack(ImVec4(red.x * 0.55f, red.y * 0.55f, red.z * 0.55f, 1.0f)));
-            ui.PushStyleColor(EditorUI::Col::ButtonHovered,
-                              Pack(ImVec4(red.x * 0.78f, red.y * 0.78f, red.z * 0.78f, 1.0f)));
-            ui.PushStyleColor(EditorUI::Col::ButtonActive, Pack(red));
-            if (ui.Button(TrLabel("Uninstall"), btnW, 0.0f))
-            {
-                OnRemoveClicked();
-            }
-            ui.PopStyleColor(3);
-        }
+        StateChip(line, Palette::Accent);
+        Gap(14.0f);
+        DekiEditor::FullBleedSeparator();
+        Gap(10.0f);
+        return;
+    }
+    if (!pkg.isInstalled)
+    {
+        StateChip(Tr("Not installed"), Palette::Dim);
+    }
+    else if (hasUpdate)
+    {
+        char versions[192];
+        std::snprintf(versions, sizeof(versions), Tr("Update available: %s to %s"),
+                      VersionLabel(pkg.installedVersion).c_str(), VersionLabel(latest).c_str());
+        StateChip(std::string(ICON_TI_CIRCLE_ARROW_UP) + "  " + versions, Palette::Amber);
     }
     else
     {
-        bool canInstall = (m_VersionInput[0] != '\0');
-        if (!canInstall)
+        std::string line = std::string(ICON_TI_CHECK) + "  " + Tr("Installed");
+        if (!pkg.installedVersion.empty())
+        {
+            line += "  \xc2\xb7  " + VersionLabel(pkg.installedVersion);
+        }
+        StateChip(line, Palette::Green);
+    }
+
+    // Above the buttons: it decides whether to press one.
+    // The registry carries the flag; the package's README says what is
+    // unsettled.
+    if (pkg.experimental)
+    {
+        Gap(8.0f);
+        TextCol(ui, Palette::Amber, Tr("Experimental - its API and formats can change without a migration path."));
+    }
+    if (const auto replaced = m_ReplacedBy.find(pkg.id); replaced != m_ReplacedBy.end())
+    {
+        Gap(8.0f);
+        if (replaced->second.empty())
+        {
+            TextCol(ui, Palette::Amber, Tr("Deprecated - it gets no more releases."));
+        }
+        else
+        {
+            char text[256];
+            std::snprintf(text, sizeof(text), Tr("Deprecated - use %s instead. It gets no more releases."),
+                          replaced->second.c_str());
+            TextCol(ui, Palette::Amber, text);
+        }
+    }
+
+    // The installer makes the same check, but only after cloning the
+    // package; the registry already says which engine the package needs, so
+    // warn before the download.
+    if (const std::string problem = PackageCompatibilityProblem(pkg); !problem.empty())
+    {
+        Gap(8.0f);
+        TextCol(ui, Palette::Red, Format(Tr("Not compatible. %s."), problem).c_str());
+    }
+
+    // No words ever sit against a button: the same clear space above the row
+    // as below it.
+    Gap(14.0f);
+
+    // The buttons: tall, with an icon. Accent for the one to press; the one
+    // that takes the package away is a dark red that brightens on hover.
+    //
+    // They never run past the pane: side by side while both fit, else one
+    // under the other at the pane's width, so a narrow or docked panel never
+    // hides one of them behind its edge.
+    const float btnH = m_App->Dpi(32.0f);
+    float room = 0.0f;
+    ui.GetContentRegionAvail(&room, nullptr);
+    room = (std::max)(m_App->Dpi(60.0f), room - m_App->Dpi(16.0f));
+    const float gap = m_App->Dpi(8.0f);
+    float primaryW = m_App->Dpi(190.0f);
+    float removeW = m_App->Dpi(130.0f);
+    const bool sideBySide = (primaryW + gap + removeW) <= room;
+    if (!sideBySide)
+    {
+        primaryW = (std::min)(m_App->Dpi(320.0f), room);
+        removeW = primaryW;
+    }
+    ui.PushButtonTextAlign(0.5f, 0.5f);
+    // The theme's frame padding is taller than these buttons leave room for,
+    // and a label that does not fit between the paddings is pinned to the top
+    // one, which puts it below the middle. Without vertical padding the
+    // alignment alone places it, dead centre.
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(ImGui::GetStyle().FramePadding.x, 0.0f));
+
+    auto primaryButton = [&](const std::string& label, bool enabled) -> bool
+    {
+        if (!enabled)
         {
             ui.BeginDisabled();
         }
         ui.PushStyleColor(EditorUI::Col::Button, Pack(Palette::AccentDim));
         ui.PushStyleColor(EditorUI::Col::ButtonHovered, Pack(Palette::Accent));
         ui.PushStyleColor(EditorUI::Col::ButtonActive, Pack(Palette::Accent));
-        if (ui.Button(TrLabel("Install"), btnW, 0.0f))
-        {
-            OnInstallClicked();
-        }
+        const bool pressed = ui.Button(label.c_str(), primaryW, btnH);
         ui.PopStyleColor(3);
-        if (!canInstall)
+        if (!enabled)
         {
             ui.EndDisabled();
         }
+        return pressed;
+    };
+
+    if (!pkg.isInstalled)
+    {
+        std::string label = std::string(ICON_TI_DOWNLOAD) + "  " + Tr("Install");
+        if (!latest.empty())
+        {
+            label += " " + VersionLabel(latest);
+        }
+        label += "###packageInstall";
+        if (primaryButton(label, !latest.empty()))
+        {
+            InstallVersion(latest);
+        }
+        if (latest.empty())
+        {
+            Gap(10.0f);
+            TextCol(ui, Palette::Dim, Tr("Type a version or a branch below to install it."));
+        }
+    }
+    else
+    {
+        if (hasUpdate)
+        {
+            const std::string label = std::string(ICON_TI_CIRCLE_ARROW_UP) + "  " +
+                                      Format(Tr("Update to %s"), VersionLabel(latest)) + "###packageUpdate";
+            if (primaryButton(label, true))
+            {
+                InstallVersion(latest);
+            }
+            if (sideBySide)
+            {
+                ui.SameLine(0.0f, gap);
+            }
+            else
+            {
+                Gap(4.0f);
+            }
+        }
+
+        const ImVec4 red = Palette::Red;
+        ui.PushStyleColor(EditorUI::Col::Button, Pack(ImVec4(red.x * 0.28f, red.y * 0.28f, red.z * 0.28f, 1.0f)));
+        ui.PushStyleColor(EditorUI::Col::ButtonHovered,
+                          Pack(ImVec4(red.x * 0.62f, red.y * 0.62f, red.z * 0.62f, 1.0f)));
+        ui.PushStyleColor(EditorUI::Col::ButtonActive, Pack(ImVec4(red.x * 0.8f, red.y * 0.8f, red.z * 0.8f, 1.0f)));
+        const std::string label = std::string(ICON_TI_TRASH) + "  " + Tr("Uninstall") + "###packageUninstall";
+        if (ui.Button(label.c_str(), removeW, btnH))
+        {
+            OnRemoveClicked();
+        }
+        ui.PopStyleColor(3);
     }
 
-    ui.PopStyleVar();  // ButtonTextAlign
+    ImGui::PopStyleVar();
+    ui.PopStyleVar();
 
-    ui.Unindent(pad);
+    Gap(14.0f);
+    DekiEditor::FullBleedSeparator();
+    Gap(10.0f);
 }
 
 void PackageManagerPanel::DrawAddPackagePopup()
@@ -880,7 +1380,9 @@ void PackageManagerPanel::DrawAddPackagePopup()
     {
         ui.Text(Tr("Add a package from a GitHub repository."));
         ui.Spacing();
+        Gap(8.0f);
         TextCol(ui, Palette::Dim, Tr("GitHub URL"));
+        Gap(3.0f);
 
         float aw = 0.0f;
         ui.GetContentRegionAvail(&aw, nullptr);
@@ -1125,7 +1627,8 @@ void PackageManagerPanel::LoadPackageDetails(const PackageEntry& pkg)
             {
                 inLinkDeps = true;
                 // Tokens on the set( line itself
-                size_t start = line.find("PACKAGE_LINK_DEPS") + 16;
+                static constexpr std::string_view kListName = "PACKAGE_LINK_DEPS";
+                size_t start = line.find(kListName) + kListName.size();
                 std::string rest = line.substr(start);
                 std::istringstream iss(rest);
                 std::string token;
@@ -1398,46 +1901,55 @@ void PackageManagerPanel::OnInstallClicked()
 
     const bool dekiPackage = (installer->GetId() == PackageManager::kDekiInstallerId);
 
-    m_PackageManager->InstallWithDependencies(projectPath, *m_SelectedPackage, version, installer,
-                                              [this, dekiPackage](bool success, const std::string& message)
-                                              {
-                                                  if (success)
-                                                  {
-                                                      m_StatusMessage = Tr("Installed successfully");
-                                                      m_NeedsRefresh = true;
+    // The result goes to a toast as well: the line in the panel is cleared
+    // by the refresh that follows a successful install.
+    const std::string shownName = m_SelectedPackage->displayName;
+    // Taken now: the entry can be gone, and the pointer stale, by the refresh.
+    m_ReselectId = m_SelectedPackage->id;
 
-                                                      if (auto* proj = m_App->GetProject())
-                                                      {
-                                                          m_PackageManager->SavePackages(proj->GetPath());
+    m_PackageManager->InstallWithDependencies(
+        projectPath, *m_SelectedPackage, version, installer,
+        [this, dekiPackage, shownName](bool success, const std::string& message)
+        {
+            if (success)
+            {
+                m_StatusMessage = Tr("Installed successfully");
+                Toast::Push(Toast::Level::Success, shownName.c_str(), Tr("Installed successfully"));
+                m_NeedsRefresh = true;
 
-                                                          // The package may offer boards: list them now
-                                                          DekiEditor::ReloadProjectPlatforms(proj->GetPath());
+                if (auto* proj = m_App->GetProject())
+                {
+                    m_PackageManager->SavePackages(proj->GetPath());
 
-                                                          // A Deki package: delete CMakeLists.txt so it is
-                                                          // regenerated, and rebuild
-                                                          if (dekiPackage)
-                                                          {
-                                                              namespace fs = std::filesystem;
-                                                              std::string path = proj->GetPath();
-                                                              fs::path cmakePath = fs::path(path) / "CMakeLists.txt";
-                                                              std::error_code ec;
-                                                              fs::remove(cmakePath, ec);
+                    // The package may offer boards: list them now
+                    DekiEditor::ReloadProjectPlatforms(proj->GetPath());
 
-                                                              // Forced, since the file timestamps may not show a
-                                                              // change
-                                                              if (auto* hotReload = m_App->GetHotReloadService())
-                                                              {
-                                                                  hotReload->ForceNextBuild();
-                                                                  hotReload->RequestBuildCheck(path);
-                                                              }
-                                                          }
-                                                      }
-                                                  }
-                                                  else
-                                                  {
-                                                      m_StatusMessage = Format(Tr("Install failed: %s"), message);
-                                                  }
-                                              });
+                    // A Deki package: delete CMakeLists.txt so it is
+                    // regenerated, and rebuild
+                    if (dekiPackage)
+                    {
+                        namespace fs = std::filesystem;
+                        std::string path = proj->GetPath();
+                        fs::path cmakePath = fs::path(path) / "CMakeLists.txt";
+                        std::error_code ec;
+                        fs::remove(cmakePath, ec);
+
+                        // Forced, since the file timestamps may not show a
+                        // change
+                        if (auto* hotReload = m_App->GetHotReloadService())
+                        {
+                            hotReload->ForceNextBuild();
+                            hotReload->RequestBuildCheck(path);
+                        }
+                    }
+                }
+            }
+            else
+            {
+                m_StatusMessage = Format(Tr("Install failed: %s"), message);
+                Toast::Push(Toast::Level::Error, shownName.c_str(), m_StatusMessage, 20.0f);
+            }
+        });
 }
 
 void PackageManagerPanel::OnRemoveClicked()
@@ -1462,40 +1974,47 @@ void PackageManagerPanel::OnRemoveClicked()
         return;
     }
 
-    m_PackageManager->RemoveWithOrphans(projectPath, *m_SelectedPackage, installer,
-                                        [this](bool success, const std::string& message)
-                                        {
-                                            if (success)
-                                            {
-                                                m_StatusMessage = Tr("Removed successfully");
-                                                m_NeedsRefresh = true;
+    const std::string shownName = m_SelectedPackage->displayName;
+    // Taken now: the entry can be gone, and the pointer stale, by the refresh.
+    m_ReselectId = m_SelectedPackage->id;
 
-                                                // Save, then regenerate CMakeLists.txt and rebuild
-                                                if (auto* proj = m_App->GetProject())
-                                                {
-                                                    m_PackageManager->SavePackages(proj->GetPath());
+    m_PackageManager->RemoveWithOrphans(
+        projectPath, *m_SelectedPackage, installer,
+        [this, shownName](bool success, const std::string& message)
+        {
+            if (success)
+            {
+                m_StatusMessage = Tr("Removed successfully");
+                Toast::Push(Toast::Level::Success, shownName.c_str(), Tr("Removed successfully"));
+                m_NeedsRefresh = true;
 
-                                                    // Boards only that package offered go with it
-                                                    DekiEditor::ReloadProjectPlatforms(proj->GetPath());
+                // Save, then regenerate CMakeLists.txt and rebuild
+                if (auto* proj = m_App->GetProject())
+                {
+                    m_PackageManager->SavePackages(proj->GetPath());
 
-                                                    namespace fs = std::filesystem;
-                                                    std::string path = proj->GetPath();
-                                                    fs::path cmakePath = fs::path(path) / "CMakeLists.txt";
-                                                    std::error_code ec;
-                                                    fs::remove(cmakePath, ec);
+                    // Boards only that package offered go with it
+                    DekiEditor::ReloadProjectPlatforms(proj->GetPath());
 
-                                                    if (auto* hotReload = m_App->GetHotReloadService())
-                                                    {
-                                                        hotReload->ForceNextBuild();
-                                                        hotReload->RequestBuildCheck(path);
-                                                    }
-                                                }
-                                            }
-                                            else
-                                            {
-                                                m_StatusMessage = Format(Tr("Remove failed: %s"), message);
-                                            }
-                                        });
+                    namespace fs = std::filesystem;
+                    std::string path = proj->GetPath();
+                    fs::path cmakePath = fs::path(path) / "CMakeLists.txt";
+                    std::error_code ec;
+                    fs::remove(cmakePath, ec);
+
+                    if (auto* hotReload = m_App->GetHotReloadService())
+                    {
+                        hotReload->ForceNextBuild();
+                        hotReload->RequestBuildCheck(path);
+                    }
+                }
+            }
+            else
+            {
+                m_StatusMessage = Format(Tr("Remove failed: %s"), message);
+                Toast::Push(Toast::Level::Error, shownName.c_str(), m_StatusMessage, 20.0f);
+            }
+        });
 }
 
 void PackageManagerPanel::OnAddPackageConfirmed()
@@ -1934,74 +2453,192 @@ void PackageManagerPanel::DrawFeatures(const PackageEntry& pkg)
     }
 
     auto& ui = EditorUI::Get();
-    ui.Spacing();
-    TextCol(ui, Palette::Dim, Tr("Features in device builds:"));
-    ui.Indent();
+    DekiEditor::FullBleedSeparator();
+    Gap(6.0f);
+    if (!DekiEditor::SchematicSectionBegin("Features in device builds"))
+    {
+        return;
+    }
+    const float aligned = DekiEditor::SectionAlignedCursorX() - ImGui::GetCursorPosX();
+    ui.Indent(aligned);
+    Gap(4.0f);
+
+    float room = 0.0f;
+    ui.GetContentRegionAvail(&room, nullptr);
+    room = (std::max)(m_App->Dpi(80.0f), room - m_App->Dpi(16.0f));
+
+    // What the section is for, and how much of the package a device gets.
+    int included = 0;
+    for (const FeatureDecision* d : rows)
+    {
+        if (d->on)
+        {
+            ++included;
+        }
+    }
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + room);
+    ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+    ImGui::TextUnformatted(
+        Tr("A device build leaves out the features your project does not use, to stay small. Automatic decides "
+           "for you."));
+    ImGui::PopStyleColor();
+    ImGui::PopTextWrapPos();
+    Gap(6.0f);
+    {
+        char summary[96];
+        std::snprintf(summary, sizeof(summary), Tr("%d of %d included"), included, static_cast<int>(rows.size()));
+        ui.Text(summary);
+    }
+    Gap(8.0f);
+
+    // One row per feature, as a table: a mark and the name, what happens to
+    // it in plain words, and the choice at the right edge. The columns are
+    // sized from the content, so the names line up and so do the choices.
+    static constexpr const char* kModes[] = { TrMark("Automatic"), TrMark("Always include"), TrMark("Never include") };
+    float choiceWidth = 0.0f;
+    for (const char* mode : kModes)
+    {
+        choiceWidth = (std::max)(choiceWidth, SchematicToolbarComboWidth(Tr(mode)));
+    }
+    const float markWidth = ImGui::CalcTextSize(ICON_TI_CIRCLE_CHECK).x + m_App->Dpi(8.0f);
+    const float columnGap = m_App->Dpi(18.0f);
+    float nameWidth = 0.0f;
+    float wordsWidth = 0.0f;
+    for (const FeatureDecision* d : rows)
+    {
+        nameWidth = (std::max)(nameWidth, ImGui::CalcTextSize(d->displayName.c_str()).x);
+        wordsWidth = (std::max)(wordsWidth, ImGui::CalcTextSize(Tr(FeatureStateWords(d->state))).x);
+    }
+    const float nameColumn = markWidth + nameWidth + columnGap;
+    // Three columns while they fit. Less room: the words go under the name
+    // and the choice stays at the right. Less still: the choice goes under
+    // the words.
+    const bool wide = nameColumn + wordsWidth + columnGap + choiceWidth <= room;
+    const bool choiceBeside = wide || (nameColumn + choiceWidth <= room);
+
     bool changed = false;
+    bool first = true;
     for (const FeatureDecision* d : rows)
     {
         ImGui::PushID(d->featureId.c_str());
-        if (!d->offered)
+        if (!first)
         {
-            ImGui::AlignTextToFramePadding();
-            ui.Text(d->displayName.c_str());
-            ImGui::SameLine();
-            ImGui::TextColored(Palette::Dim, "%s", Tr("required"));
+            Gap(wide ? 2.0f : 8.0f);
         }
-        else
+        first = false;
+
+        const float rowX = ImGui::GetCursorPosX();
+        const float rowY = ImGui::GetCursorPosY();
+        const ImVec4 stateColour = d->on ? Palette::Green : Palette::Dim;
+        const ImVec4 plain = ImGui::GetStyleColorVec4(ImGuiCol_Text);
+
+        ImGui::AlignTextToFramePadding();
+        ImGui::PushStyleColor(ImGuiCol_Text, stateColour);
+        ImGui::TextUnformatted(d->on ? ICON_TI_CIRCLE_CHECK : ICON_TI_CIRCLE_MINUS);
+        ImGui::PopStyleColor();
+        ImGui::SameLine();
+        ImGui::SetCursorPosX(rowX + markWidth);
+        ImGui::PushStyleColor(ImGuiCol_Text, d->on ? plain : Palette::Dim);
+        ImGui::TextUnformatted(d->displayName.c_str());
+        ImGui::PopStyleColor();
+        bool hovered = ImGui::IsItemHovered();
+
+        // A feature the package cannot go without has no choice to offer.
+        auto choice = [&]()
         {
+            if (!d->offered)
+            {
+                return;
+            }
             const std::string ov = m_StripSettings.Override(d->packageId, d->featureId);
             int index = ov == "on" ? 1 : (ov == "off" ? 2 : 0);
-            ImGui::SetNextItemWidth(SchematicToolbarComboWidth(Tr("Auto")));
-            static constexpr const char* kModes[] = { TrMark("Auto"), TrMark("On"), TrMark("Off") };
+            ImGui::SetNextItemWidth((std::min)(choiceWidth, room - markWidth));
             if (SchematicCombo("##mode", &index, kModes, 3))
             {
                 m_StripSettings.SetOverride(d->packageId, d->featureId, index == 1 ? "on" : (index == 2 ? "off" : ""));
                 changed = true;
             }
+        };
+        auto words = [&]()
+        {
+            ImGui::PushStyleColor(ImGuiCol_Text, Palette::Dim);
+            ImGui::TextUnformatted(Tr(FeatureStateWords(d->state)));
+            ImGui::PopStyleColor();
+            hovered = hovered || ImGui::IsItemHovered();
+        };
+
+        if (wide)
+        {
             ImGui::SameLine();
-            ImGui::AlignTextToFramePadding();
-            ui.Text(d->displayName.c_str());
+            ImGui::SetCursorPosX(rowX + nameColumn);
+            words();
             ImGui::SameLine();
-            ImGui::TextColored(d->on ? Palette::Dim : Palette::Amber, "%s", Tr(FeatureStateName(d->state)));
+            ImGui::SetCursorPosX(rowX + room - choiceWidth);
+            choice();
         }
-        if (ImGui::IsItemHovered() && !d->reason.empty())
+        else if (choiceBeside)
+        {
+            // The choice at the right of the name's line, then the words on a
+            // line of their own under the name.
+            ImGui::SameLine();
+            ImGui::SetCursorPos(ImVec2(rowX + room - choiceWidth, rowY));
+            choice();
+            ImGui::SetCursorPosX(rowX + markWidth);
+            words();
+        }
+        else
+        {
+            ImGui::SetCursorPosX(rowX + markWidth);
+            words();
+            Gap(2.0f);
+            ImGui::SetCursorPosX(rowX + markWidth);
+            choice();
+        }
+        if (hovered && !d->reason.empty())
         {
             DekiEditor::Tooltip("%s", d->reason.c_str());
         }
 
         // Packages this feature needs that installing its package does not
         // bring in; the board or project that uses the feature brings them.
+        // Each on its own line under the name.
         for (const auto& dep : d->requiredPackages)
         {
             bool installed = false;
+            std::string depName = dep;
             for (const auto& p : m_PackageManager->GetPackages())
             {
-                if (p.id == dep && p.isInstalled)
+                if (p.id == dep)
                 {
-                    installed = true;
+                    installed = installed || p.isInstalled;
+                    if (!p.displayName.empty())
+                    {
+                        depName = p.displayName;
+                    }
                 }
             }
-            ImGui::SameLine();
+            ImGui::SetCursorPosX(rowX + markWidth);
             if (installed)
             {
-                ImGui::TextColored(Palette::Dim, Tr("needs %s"), dep.c_str());
+                ImGui::TextColored(Palette::Dim, Tr("Needs %s"), depName.c_str());
             }
             else
             {
-                ImGui::TextColored(Palette::Amber, Tr("needs %s (not installed)"), dep.c_str());
+                ImGui::TextColored(Palette::Amber, Tr("Needs %s, which is not installed"), depName.c_str());
             }
             if (ImGui::IsItemHovered())
             {
                 DekiEditor::Tooltip(installed ? TrMark("%s is installed, so this feature builds.")
                                               : TrMark("Install %s to use this feature. Until then it builds as a "
                                                        "step that logs what is missing."),
-                                    dep.c_str());
+                                    depName.c_str());
             }
         }
         ImGui::PopID();
     }
-    ui.Unindent();
+    Gap(8.0f);
+    ui.Unindent(aligned);
+    DekiEditor::SchematicSectionEnd();
     if (changed)
     {
         m_StripSettings.Save(project->GetPath());
@@ -2028,7 +2665,9 @@ void PackageManagerPanel::DrawAddRegistryPopup()
     {
         ui.Text(Tr("Add a package registry."));
         ui.Spacing();
+        Gap(8.0f);
         TextCol(ui, Palette::Dim, Tr("Registry URL (must serve index.json)"));
+        Gap(3.0f);
 
         float aw = 0.0f;
         ui.GetContentRegionAvail(&aw, nullptr);

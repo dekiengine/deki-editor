@@ -508,11 +508,43 @@ void ActivityPanel::DrawStatusBar()
     ImVec2 mcpSize = ImGui::CalcTextSize(mcpLabel);
     float mcpBtnWidth = mcpSize.x + 12.0f;
 
+    // What is left to check after an update (EditorApp::ShowProjectChecks),
+    // right-aligned left of the version. Measured here so the bar's own
+    // click area stops short of it as well.
+    char checksLabel[96] = "";
+    char versionText[48];
+    snprintf(versionText, sizeof(versionText), "v%s", EditorVersionString());
+    const float versionX = barMax.x - mcpBtnWidth - padding - 16.0f - ImGui::CalcTextSize(versionText).x;
+    const int checksLeft = m_App->ProjectChecksLeft();
+    if (checksLeft > 0)
+    {
+        char count[72];
+        snprintf(count, sizeof(count), Tr("%d to check after the update"), checksLeft);
+        snprintf(checksLabel, sizeof(checksLabel), ICON_TI_CHECKLIST " %s", count);
+    }
+    const float checksWidth = checksLabel[0] ? ImGui::CalcTextSize(checksLabel).x + 16.0f : 0.0f;
+    const float checksX = versionX - 16.0f - checksWidth;
+    const float barClickWidth = checksLabel[0] ? std::max(1.0f, checksX - barMin.x) : barMax.x - barMin.x - mcpBtnWidth;
+
     // Clicking the bar, left of the MCP button, opens the Activity panel.
     ImGui::SetCursorScreenPos(barMin);
-    if (ImGui::InvisibleButton("##StatusBarClick", ImVec2(barMax.x - barMin.x - mcpBtnWidth, barHeight)))
+    if (ImGui::InvisibleButton("##StatusBarClick", ImVec2(barClickWidth, barHeight)))
     {
         isOpen = true;
+    }
+    bool checksHovered = false;
+    if (checksLabel[0])
+    {
+        ImGui::SetCursorScreenPos(ImVec2(checksX, barMin.y));
+        if (ImGui::InvisibleButton("##StatusBarChecks", ImVec2(checksWidth, barHeight)))
+        {
+            m_App->ShowProjectChecks();
+        }
+        checksHovered = ImGui::IsItemHovered();
+        if (checksHovered)
+        {
+            ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        }
     }
 
     // Bar background with a hairline along the top.
@@ -650,12 +682,19 @@ void ActivityPanel::DrawStatusBar()
     // Version, right-aligned left of the MCP button: the number a bug report
     // needs, always on screen. Help > About has the full line.
     {
-        char verBuf[48];
-        snprintf(verBuf, sizeof(verBuf), "v%s", EditorVersionString());
-        const float verX = barMax.x - mcpBtnWidth - padding - 16.0f - ImGui::CalcTextSize(verBuf).x;
-        if (verX > cursorX + 24.0f)
+        if (versionX > cursorX + 24.0f)
         {
-            drawList->AddText(ImVec2(verX, textY), ImGui::ColorConvertFloat4ToU32(Palette::Dim), verBuf);
+            drawList->AddText(ImVec2(versionX, textY), ImGui::ColorConvertFloat4ToU32(Palette::Dim), versionText);
+        }
+        if (checksLabel[0])
+        {
+            const ImVec4 amber = Palette::Amber;
+            if (checksHovered)
+            {
+                drawList->AddRectFilled(ImVec2(checksX, barMin.y + 1.0f), ImVec2(checksX + checksWidth, barMax.y),
+                                        ImGui::ColorConvertFloat4ToU32(ImVec4(amber.x, amber.y, amber.z, 0.14f)));
+            }
+            drawList->AddText(ImVec2(checksX + 8.0f, textY), ImGui::ColorConvertFloat4ToU32(amber), checksLabel);
         }
     }
 

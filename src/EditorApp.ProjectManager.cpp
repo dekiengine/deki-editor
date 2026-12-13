@@ -35,6 +35,9 @@
 #include "services/BuiltLibraries.h"
 #include "services/BuildTreeRelocation.h"
 #include <deki-editor/build/PlatformTemplates.h>
+#include "services/BuildHelp.h"
+#include <deki-editor/BundledToolchain.h>
+#include <deki-editor/EditorPaths.h>
 #include "services/Prerequisites.h"
 #include "services/FileDialogs.h"
 #include "widgets/Toast.h"
@@ -212,7 +215,22 @@ bool EditorApp::OpenProject(const std::string& path)
     if (!m_Headless)
     {
         m_ProjectChecks = RunProjectChecks(path);
-        m_ProjectChecksDialog = !m_ProjectChecks.empty();
+        m_ProjectChecksExpanded.clear();
+        m_ProjectChecksDialog = false;
+        // A notice, not a dialog in the way: the list is opened from the
+        // status bar or the Help menu when the user gets to it.
+        if (!m_ProjectChecks.empty())
+        {
+            const int left = static_cast<int>(m_ProjectChecks.size());
+            char title[96];
+            snprintf(title, sizeof(title),
+                     left == 1 ? Tr("%d thing to check after the update") : Tr("%d things to check after the update"),
+                     left);
+            Toast::Push(Toast::Level::Info, title,
+                        Tr("A newer Deki treats some of this project's files differently. Open the list from the "
+                           "status bar, or from Help, when you are ready."),
+                        14.0f);
+        }
     }
 
     // Push project unit settings into the engine's global settings.
@@ -383,6 +401,19 @@ bool EditorApp::OpenProject(const std::string& path)
         // about the machine lacking a prerequisite - and the reflection codegen
         // needs GCC 16+, which no current distro ships, so it is the common case
         // on a new machine rather than an exotic one.
+        //
+        // The same for where the project and the editor are: a folder the
+        // compiler cannot read or write fails every build, with errors that
+        // never name the folder.
+        for (const BuildHelp& help :
+             CheckBuildPlace({ path, EditorPaths::GetExecutableDir(), ToolsReadAnyPath(ResolveTool("ld")) }))
+        {
+            // Once: the log line is what the Console shows. The toast's title
+            // is short, because a title does not wrap; the words go in its body.
+            DEKI_LOG_ERROR("This project may not build. %s", help.Line().c_str());
+            Toast::Push(Toast::Level::Warning, Tr("This project may not build"), help.Line(), 30.0f);
+        }
+
         std::vector<Prerequisite> prereqs;
         {
             ScopedTimer tPrereq("OpenProject CheckPrerequisites");
@@ -1084,6 +1115,8 @@ void EditorApp::CloseProject()
     }
 
     m_ProjectChecksDialog = false;
+    m_ProjectChecks.clear();
+    m_ProjectChecksExpanded.clear();
 
     // A build still running for this project would otherwise finish - and
     // reload its plugin - after the project has been torn down.

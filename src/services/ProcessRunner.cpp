@@ -132,7 +132,13 @@ bool ProcessRunner::Start(const std::string& command, uint32_t timeoutMs)
     // as is. Plain /c applies its "strip the first and the last quote" rule to
     // a line that starts with a quoted program path, turning
     // `"cmake" --build "C:\x"` into a command named `"cmake" --build "C:`.
-    std::string cmdLine = "cmd.exe /S /c \"" + command + "\"";
+    //
+    // chcp 65001 first: the hidden console the build runs in then reads and
+    // writes UTF-8. CMake writes its custom-command batch files in UTF-8 and
+    // cmd reads a batch file in the console's code page, so without this a
+    // project in a folder with letters outside that code page fails at the
+    // batch file's own "cd" with "The system cannot find the path specified".
+    std::string cmdLine = "cmd.exe /S /c \"chcp 65001 >nul & " + command + "\"";
     std::vector<char> cmdBuf(cmdLine.begin(), cmdLine.end());
     cmdBuf.push_back('\0');
 

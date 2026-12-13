@@ -7,6 +7,8 @@
 #include "hot_reload/SourceChangeDetector.h"
 #include "hot_reload/BuildOutputParser.h"
 #include <deki-editor/build/BuilderRegistry.h>
+#include "BuildHelp.h"
+#include "../widgets/Toast.h"
 #include "hot_reload/BuildRecovery.h"
 #include "hot_reload/CMakeCacheRepair.h"
 #include "hot_reload/PluginPromotion.h"
@@ -1253,10 +1255,23 @@ std::string HotReloadService::ConfigureCommand(const std::string& projectPath, c
     // driver and ABI, and CMake keeps `MSVC` TRUE for it, so the generated
     // if(MSVC) blocks still apply), then cl.exe, and it also supports a
     // MinGW editor build on a machine without LLVM.
+    // The reflection generator's compiler is named too, when the project's
+    // is a g++: left to the generated find_program it is whichever g++ an
+    // MSYS2 install has, which may be older than GCC 16 and is not the
+    // bundled one (whose tools read paths in any language).
+    std::string reflectionCompiler;
+    {
+        const std::string hostCxx = ProjectCxxCompiler();
+        if (fs::path(hostCxx).filename().string().find("g++") != std::string::npos)
+        {
+            reflectionCompiler = " -DDEKI_GXX16=\"" + hostCxx + "\"";
+        }
+    }
     return std::string("cmake -G Ninja") + " -DCMAKE_MAKE_PROGRAM=\"" + ninjaCMakePath + "\"" +
            " -DCMAKE_BUILD_TYPE=" + buildType + " -DCMAKE_C_COMPILER=\"" + toolchain.cCompiler + "\"" +
-           " -DCMAKE_CXX_COMPILER=\"" + toolchain.cxxCompiler + "\"" + EditorSettings::GetCMakeLocationArgs() +
-           " -B \"" + buildPath.string() + "\"" + " -S \"" + ProjectPaths::Generated(projectPath).string() + "\"";
+           " -DCMAKE_CXX_COMPILER=\"" + toolchain.cxxCompiler + "\"" + reflectionCompiler +
+           EditorSettings::GetCMakeLocationArgs() + " -B \"" + buildPath.string() + "\"" + " -S \"" +
+           ProjectPaths::Generated(projectPath).string() + "\"";
 #else
     // Linux/macOS: use exactly the compiler this editor was built with
     // (recorded at build time, see CMakeLists.txt). Packages and the plugin
@@ -1974,6 +1989,23 @@ void HotReloadService::FinishBuild()
                 previous = who;
                 m_LastBuildErrors.push_back(who + ": " + line);
             }
+        }
+    }
+
+    // What happened and what to do, in plain words, above the compiler's own
+    // lines: a full disk, a folder the tools cannot read, a package that does
+    // not fit this editor. Nothing for an error in the project's own code.
+    if (!b.cancelled && !ok)
+    {
+        const BuildHelp help = ExplainBuildFailure(
+            b.output, { b.projectPath, EditorPaths::GetExecutableDir(), ToolsReadAnyPath(ResolveTool("ld")) });
+        if (!help.Empty())
+        {
+            // Said once in the Console, which shows the log, and once in a
+            // toast, since the Console's last lines are the compiler's.
+            DEKI_LOG_ERROR("Build failed: %s", help.Line().c_str());
+            m_LastBuildErrors.insert(m_LastBuildErrors.begin(), help.Line());
+            Toast::Push(Toast::Level::Error, Tr("The build failed"), help.Line(), 30.0f);
         }
     }
 

@@ -7,6 +7,21 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **A failed build says what happened and what to do, in plain words.**
+  Above the compiler's own lines, the Console and `--build-code` now say
+  which of the known causes it was and the way out: a full disk, no memory,
+  a file another program holds, a folder name the build tools cannot read,
+  a path too long, no internet, missing build tools, a package that needs a
+  file or does not fit this version of Deki, an include that belongs to a
+  package not installed. An error in the project's own code is left to the
+  compiler's line. Opening a project checks where it and the editor are
+  first (a temporary folder as when started from inside the ZIP, letters
+  outside the system's code page, a path too deep, a nearly full or
+  read-only disk) and says so before any build. `BuildHelp.h` has both.
+- **The first-install check builds the Deki Demo** (`-Demo`), downloaded as
+  GitHub's ZIP into a folder with a space in its name, in CI and before a
+  release is published. The demo uses nearly every official package, so a
+  file the download should carry and does not fails the release.
 - **Save a Problem Report.** Help > Save a Problem Report..., also under the
   project list and as `--problem-report [project]`, saves one zip on the
   Desktop to send with a problem: the editor's logs and crash logs, the
@@ -50,6 +65,47 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   frames missed 60 and 30 fps while it was collecting.
 
 ### Changed
+- **The Package Manager is laid out around what you do in it.** A selected
+  package shows its name, what it is for, where it stands (not installed,
+  installed, or an update from one version to another) and, right under
+  that, a large **Install v1.2.0**, **Update to v1.2.0** or **Uninstall**
+  button, with clear space around it. Its state is a coloured chip, and its
+  facts (Requires, Used by, Author, License, URL) one aligned table. The
+  filter is a row of tabs, **All**, **Installed**, **Updates**
+  and **Available**, with counts; the toolbar says what each button does
+  and gains **Update all**; each row of the list ends in an icon for its
+  state. The package stays selected after an install, update or removal, and
+  a toast reports the result. Typing a version or a branch by hand moved to
+  a closed **Other version** section.
+- **Projects build from a folder named in any language (Windows).** A
+  project, or Deki itself, in a folder with letters outside the PC's own
+  language (a Greek name on an English Windows, a Japanese one on a Greek
+  Windows) failed every build with "cannot open output file ...: Invalid
+  argument". The bundled toolchain's linker and its fellows now read paths as
+  UTF-8 (`tools/set-utf8-codepage.ps1`, run when the editor is packaged and
+  checked there with a Greek folder), the reflection generator opens its files
+  by Unicode path, and builds run in a UTF-8 console so CMake's batch files
+  are read correctly. The editor warns about a folder's letters only when the
+  toolchain in use cannot read them, as a stock MSYS2 one cannot.
+- **The reflection generator is compiled with the project's own compiler.**
+  One configure path left the choice to CMake, which took an MSYS2 install's
+  g++ over the bundled one when both were present.
+- **The Breaking Changes popup is gone; the list waits until you open it.**
+  A project from an older Deki used to open behind a dialog of every change
+  to tick off. It now opens straight to the scene, with a short notice and
+  "N to check after the update" in the status bar (also under Help). The list,
+  "After the update", shows one change at a time in plain words, each file as
+  a link that opens it at its line, and a Done button; an item leaves the
+  list when it is done.
+- **Dropdowns show where they stand.** In every dropdown of the editor the
+  row of the current choice is tinted, and the box is outlined in the accent
+  colour while its list is open. The standard dropdowns also mark the
+  current choice with a tick at the right of its row.
+- **Features in device builds reads as a table.** Each feature of a package
+  shows a mark, its name, what happens to it in plain words ("Used by your
+  project", "Not used, so left out", "Left out: your choice") and a choice
+  of **Automatic**, **Always include** or **Never include**, with a line
+  on what the section is for and how many features are included.
 - **`kDekiBuilderAbiVersion` is 5**, so builder plugins are rebuilt with this
   editor. 0.50.0 gave `FeatureEntry` `defaultEnabled` and `BuildOptions` and
   `ExecutableCMakeOptions` `development` without a bump, and the handshake
@@ -60,6 +116,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   as `[[maybe_unused]]` and `[[nodiscard]]`, which move no slot.
 
 ### Fixed
+- The Package Manager's buttons and text were cut off in a narrow or docked
+  panel. The buttons now stack and shrink to the pane, the toolbar falls
+  back to icons, and the text wraps.
+- After an install or a removal the Package Manager listed only the
+  installed packages until the registry was checked again.
 - **A project with audio builds from the downloaded editor.** The Windows,
   Linux and macOS downloads carried only stb's headers, but the Audio
   package includes `stb_vorbis.c`, so the Deki Demo, and any project with

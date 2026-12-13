@@ -69,5 +69,7 @@
     "Rebuilding the code": "コードをリビルドしています",
     "Building firmware": "ファームウェアをビルドしています",
     "Deploying the build": "ビルドをデプロイしています",
-    "Cleaning the build": "ビルドをクリーンしています"
+    "Cleaning the build": "ビルドをクリーンしています",
+    "The build failed": "ビルドに失敗しました",
+    "This project may not build": "このプロジェクトはビルドできない可能性があります"
 }

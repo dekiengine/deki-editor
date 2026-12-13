@@ -564,7 +564,7 @@ jobs:
         shell: pwsh
         run: |
           $zip = Get-ChildItem dist -Filter 'DekiEditor-*-windows-x86_64.zip' | Select-Object -First 1
-          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -Firmware
+          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -Firmware -Demo
       - name: Editor log on failure
         if: failure()
         shell: bash

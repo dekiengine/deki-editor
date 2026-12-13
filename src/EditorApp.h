@@ -525,10 +525,13 @@ public:
     // Takes effect on the next frame.
     void AnswerUpgradeDialog(bool upgrade) { m_UpgradeAnswer = upgrade ? 1 : 2; }
 
-    // The checklist of breaking changes this project has to migrate by hand
-    // (ProjectChecks), shown when it opens. Ticking one here keeps an open
-    // checklist in step.
+    // What a newer Deki treats differently in this project's own files
+    // (ProjectChecks). Nothing opens by itself: the status bar and the Help
+    // menu say how many are left and open the list. Marking one done here
+    // keeps an open list in step.
     bool IsProjectChecksDialogOpen() const { return m_ProjectChecksDialog; }
+    int ProjectChecksLeft() const { return static_cast<int>(m_ProjectChecks.size()); }
+    void ShowProjectChecks() { m_ProjectChecksDialog = !m_ProjectChecks.empty(); }
     void CloseProjectChecksDialog() { m_ProjectChecksClose = true; }  // on the next frame
     bool SetProjectCheck(const std::string& id, bool done, std::string& why);
 
@@ -562,7 +565,10 @@ private:
     int m_UpgradeAnswer = 0;  // 1 upgrade, 2 cancel, from AnswerUpgradeDialog
     void DrawUpgradeDialog();
 
-    std::vector<ProjectCheck> m_ProjectChecks;  // what the open checklist shows
+    // The checks still to do; one leaves when it is marked done.
+    std::vector<ProjectCheck> m_ProjectChecks;
+    // The checks whose every finding is listed, not only the first few.
+    std::vector<std::string> m_ProjectChecksExpanded;
     bool m_ProjectChecksDialog = false;
     bool m_ProjectChecksClose = false;  // from CloseProjectChecksDialog
     void DrawProjectChecksDialog();

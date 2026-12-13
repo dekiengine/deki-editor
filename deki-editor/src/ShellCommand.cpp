@@ -93,7 +93,13 @@ int RunShellCommand(const std::string& commandLine, const std::string& workingDi
 {
     // /S: cmd strips exactly the outer pair of quotes and keeps every quote
     // inside, so the caller's own quoting of paths survives intact.
-    std::wstring cmd = L"cmd.exe /S /C \"" + Widen(commandLine) + L"\"";
+    //
+    // chcp 65001 first: the hidden console the build runs in then reads and
+    // writes UTF-8. CMake writes its custom-command batch files in UTF-8 and
+    // cmd reads a batch file in the console's code page, so without this a
+    // project in a folder with letters outside that code page fails at the
+    // batch file's own "cd" with "The system cannot find the path specified".
+    std::wstring cmd = L"cmd.exe /S /C \"chcp 65001 >nul & " + Widen(commandLine) + L"\"";
     const std::wstring dir = Widen(workingDirectory);
 
     SECURITY_ATTRIBUTES sa = {};

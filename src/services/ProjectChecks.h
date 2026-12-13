@@ -4,8 +4,9 @@
 // cannot convert. Every such change gets one entry in the table in
 // ProjectChecks.cpp, next to its `### Breaking` line in the changelog. A check
 // can scan the project and name what it found; nothing in the project's scenes
-// or code is changed. The editor shows them as a checklist when the project
-// opens, and MCP runs the same table (run_project_checks, set_project_check).
+// or code is changed. The editor counts them in the status bar and lists them
+// when asked ("After the update"); MCP runs the same table
+// (run_project_checks, set_project_check).
 
 #include <string>
 #include <vector>

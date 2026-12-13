@@ -69,5 +69,7 @@
     "Rebuilding the code": "正在重新构建代码",
     "Building firmware": "正在构建固件",
     "Deploying the build": "正在部署构建",
-    "Cleaning the build": "正在清理构建"
+    "Cleaning the build": "正在清理构建",
+    "The build failed": "构建失败",
+    "This project may not build": "此项目可能无法构建"
 }

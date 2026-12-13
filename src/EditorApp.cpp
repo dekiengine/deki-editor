@@ -6,6 +6,7 @@
 #include "services/PackageLifetime.h"
 #include <deki-editor/build/BuilderRegistry.h>
 #include <deki-editor/EditorTheme.h>
+#include <deki-editor/IconsTabler.h>
 #include <deki-editor/EditorTexture.h>
 #include <deki-editor/EditorUI.h>
 #include <deki-editor/EditorPaths.h>
@@ -1450,66 +1451,138 @@ void EditorApp::DrawProjectChecksDialog()
         return;
     }
     auto& ui = EditorUI::Get();
-    ui.OpenPopup(TrLabel("Breaking Changes"));
-    if (BeginSchematicModal(TrLabel("Breaking Changes"), 560.0f))
+    const float dpi = ImGui::GetStyle().FontScaleDpi;
+    ui.OpenPopup(TrLabel("After the update"));
+    if (BeginSchematicModal(TrLabel("After the update"), 600.0f))
     {
-        ui.TextWrapped(Tr("A newer Deki changed how this project behaves, and nothing in it was converted. "
-                          "Look over each of these, and tick it once it is right:"));
+        ui.TextWrapped(Tr("This project was made with an older Deki. The places below, in your own files, work "
+                          "differently now. Look at each one, then mark it done."));
         ui.Spacing();
+
+        // The check marked done this frame, removed after the loop.
+        std::string finished;
         // Scrolls: a project that skipped releases gets the changes of them all.
-        ui.BeginChild("##project_checks", 0.0f, Dpi(320.0f), /*border*/ true);
-        const std::string* release = nullptr;
-        for (ProjectCheck& check : m_ProjectChecks)
+        ui.BeginChild("##project_checks", 0.0f, Dpi(360.0f), /*border*/ true);
+        const float inset = 14.0f * dpi;
+        for (size_t index = 0; index < m_ProjectChecks.size(); ++index)
         {
-            if (!release || *release != check.version)
+            ProjectCheck& check = m_ProjectChecks[index];
+            ImGui::PushID(check.id.c_str());
+            if (index > 0)
             {
-                release = &check.version;
-                ui.Spacing();
-                ui.PushStyleColor(EditorUI::Col::Text, PackColor(Palette::Amber));
-                ui.TextWrapped(FormatText(Tr("Deki %s"), check.version.c_str()).c_str());
-                ui.PopStyleColor();
+                ImGui::Separator();
             }
-            ui.Spacing();
-            bool done = check.done;
-            // The title beside the box, not as its label: a label is cut to
-            // the width of the theme's label column.
-            if (ui.Checkbox(("##" + check.id).c_str(), &done))
+            ImGui::Dummy(ImVec2(0.0f, 8.0f * dpi));
+            ImGui::Indent(inset);
+            ImGui::PushTextWrapPos(ImGui::GetContentRegionAvail().x + ImGui::GetCursorPosX() - inset);
+
+            ImGui::PushFont(g_FontDisplay, Fonts::CssPx(g_FontDisplay, 16.0f));
+            ui.TextWrapped(Tr(check.title));
+            ImGui::PopFont();
+            ui.PushStyleColor(EditorUI::Col::Text, PackColor(Palette::Dim));
+            ui.TextWrapped(FormatText(Tr("Changed in Deki %s"), check.version.c_str()).c_str());
+            ui.PopStyleColor();
+            ImGui::Dummy(ImVec2(0.0f, 4.0f * dpi));
+            ui.TextWrapped(Tr(check.todo));
+
+            // The places to look at. A code file is a link that opens it at
+            // its line; anything else (an object in a scene, a package) is
+            // named as it is.
+            const bool expanded = std::find(m_ProjectChecksExpanded.begin(), m_ProjectChecksExpanded.end(), check.id) !=
+                                  m_ProjectChecksExpanded.end();
+            const size_t kShown = 4;
+            const size_t shown = expanded ? check.findings.size() : std::min(kShown, check.findings.size());
+            if (shown > 0)
             {
-                std::string why;
-                if (!SetProjectCheck(check.id, done, why))
+                ImGui::Dummy(ImVec2(0.0f, 4.0f * dpi));
+            }
+            for (size_t i = 0; i < shown; ++i)
+            {
+                const std::string& finding = check.findings[i];
+                std::string file = finding;
+                int line = -1;
+                const size_t colon = finding.find(':');
+                if (colon != std::string::npos)
                 {
-                    Toast::Push(Toast::Level::Error, Tr("Could not save the checklist"), why);
+                    file = finding.substr(0, colon);
+                    const std::string rest = finding.substr(colon + 1);
+                    if (!rest.empty() &&
+                        std::all_of(rest.begin(), rest.end(), [](unsigned char c) { return std::isdigit(c) != 0; }))
+                    {
+                        line = std::atoi(rest.c_str());
+                    }
+                }
+                const std::filesystem::path full = std::filesystem::path(m_Project->GetPath()) / file;
+                const std::string extension = full.extension().string();
+                const bool code = extension == ".cpp" || extension == ".cc" || extension == ".h" ||
+                                  extension == ".hpp" || extension == ".json";
+                std::error_code ec;
+                if (code && std::filesystem::is_regular_file(full, ec))
+                {
+                    ImGui::PushID(static_cast<int>(i));
+                    if (ImGui::TextLink(finding.c_str()))
+                    {
+                        OpenInCodeEditor(full.string(), line);
+                    }
+                    ImGui::PopID();
+                }
+                else
+                {
+                    ui.PushStyleColor(EditorUI::Col::Text, PackColor(Palette::Dim));
+                    ui.TextWrapped(finding.c_str());
+                    ui.PopStyleColor();
                 }
             }
-            ui.SameLine();
-            ui.TextWrapped(Tr(check.title));
-            ui.TextWrapped(Tr(check.todo));
-            ui.PushStyleColor(EditorUI::Col::Text, PackColor(Palette::Dim));
-            const size_t kShown = 50;
-            for (size_t i = 0; i < check.findings.size() && i < kShown; ++i)
+            if (check.findings.size() > shown)
             {
-                ui.TextWrapped(("  " + check.findings[i]).c_str());
+                if (ImGui::TextLink(
+                        (FormatText(Tr("Show all %d"), static_cast<int>(check.findings.size())) + "###all").c_str()))
+                {
+                    m_ProjectChecksExpanded.push_back(check.id);
+                }
             }
-            if (check.findings.size() > kShown)
+
+            ImGui::Dummy(ImVec2(0.0f, 8.0f * dpi));
+            if (ui.Button((std::string(ICON_TI_CHECK "  ") + Tr("Done") + "###done").c_str()))
             {
-                ui.TextWrapped(
-                    FormatText(Tr("  and %d more"), static_cast<int>(check.findings.size() - kShown)).c_str());
+                finished = check.id;
             }
-            ui.PopStyleColor();
+            ImGui::PopTextWrapPos();
+            ImGui::Unindent(inset);
+            ImGui::Dummy(ImVec2(0.0f, 8.0f * dpi));
+            ImGui::PopID();
         }
         ui.EndChild();
+
+        if (!finished.empty())
+        {
+            std::string why;
+            if (SetProjectCheck(finished, true, why))
+            {
+                std::erase_if(m_ProjectChecks, [&](const ProjectCheck& check) { return check.id == finished; });
+            }
+            else
+            {
+                Toast::Push(Toast::Level::Error, Tr("Could not save the checklist"), why);
+            }
+        }
+
         ui.Spacing();
         ui.PushStyleColor(EditorUI::Col::Text, PackColor(Palette::Dim));
-        ui.TextWrapped(Tr("Anything left unticked comes back the next time this project opens."));
+        ui.TextWrapped(Tr("What is left waits in the status bar and in the Help menu."));
         ui.PopStyleColor();
 
         const int choice = SchematicDialogButtons({ { TrMark("Close"), DialogButton::Primary } });
-        if (choice == 0 || m_ProjectChecksClose)
+        const bool allDone = m_ProjectChecks.empty();
+        if (choice == 0 || m_ProjectChecksClose || allDone)
         {
             m_ProjectChecksDialog = false;
             m_ProjectChecksClose = false;
-            m_ProjectChecks.clear();
             ui.CloseCurrentPopup();
+            if (allDone)
+            {
+                Toast::Push(Toast::Level::Success, Tr("All checked"), Tr("Nothing more to look at after the update."));
+            }
         }
         EndSchematicModal();
     }
