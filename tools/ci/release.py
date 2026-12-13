@@ -277,7 +277,10 @@ def clone_default(work: Path, repo: str) -> tuple[Path, str]:
 def api(path: str) -> object:
     request = urllib.request.Request(f"https://api.github.com{path}")
     request.add_header("Accept", "application/vnd.github+json")
-    token = os.environ.get("RELEASE_TOKEN", "")
+    # Without a token GitHub allows few requests, shared by every job on the
+    # runner's address: the workflow's own token reads where no release
+    # token is given.
+    token = os.environ.get("RELEASE_TOKEN", "") or os.environ.get("GITHUB_TOKEN", "")
     if token:
         request.add_header("Authorization", f"Bearer {token}")
     with urllib.request.urlopen(request, timeout=30) as response:
@@ -631,7 +634,14 @@ def update_site(site: Path, registry: Path, version: str, pushing: bool) -> bool
     """4.7: the website's package list is the registry's index, and its
     editor download is the new release."""
     (site / "data" / "registry.json").write_bytes((registry / "index.json").read_bytes())
-    release = editor_release(version)
+    try:
+        release = editor_release(version)
+    except urllib.error.URLError as error:
+        if pushing:
+            raise
+        # A rehearsal goes on without it: the release does not exist yet.
+        print(f"{SITE_REPO}: could not ask GitHub for the release {version} ({error}); rehearsed without it")
+        release = None
     if release is not None:
         write_json_like(site / "data" / "editor_release.json", release)
     elif pushing:

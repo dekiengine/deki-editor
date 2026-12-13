@@ -98,6 +98,8 @@ jobs:
       # every package that releases must be ready to (its changelog, its
       # minEngine). Then the registry, the demo and the website from that.
       - name: Rehearse the release commits
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
             --date "${{ steps.place.outputs.date }}" --editor-sha "${{ steps.place.outputs.sha }}" \
