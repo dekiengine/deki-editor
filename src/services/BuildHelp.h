@@ -92,7 +92,11 @@ std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place);
 // What keeps `builderName`'s own tools from building the project where it is,
 // found before a device build starts. Empty when nothing does.
 // `buildsInAnyFolder` is the backend's word (ITargetBuilder::BuildsInAnyFolder).
-BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder);
+// `toolFolders` are the other folders those tools read: where Deki installs
+// them and where the editor is. They are under the user's own folder, so a
+// user name in another language stops them wherever the project is.
+BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder,
+                           const std::vector<std::string>& toolFolders = {});
 
 // The same for the editor's folder alone, for the first screen, before any
 // project is chosen. `place.projectPath` is not read.

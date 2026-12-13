@@ -455,9 +455,26 @@ bool IsTemporaryFolder(const std::string& path)
     return lowered.rfind(tempLowered, 0) == 0;
 }
 
-BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder)
+BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder,
+                           const std::vector<std::string>& toolFolders)
 {
-    if (buildsInAnyFolder || FitsSystemCodePage(projectPath))
+    if (buildsInAnyFolder)
+    {
+        return {};
+    }
+    // Their own folders first: moving the project would not help there.
+    for (const std::string& folder : toolFolders)
+    {
+        if (!folder.empty() && !FitsSystemCodePage(folder))
+        {
+            return Help(Say(TrMark("%s cannot build on this computer: its tools cannot read the letters in %s."),
+                            { builderName, folder }),
+                        Say(TrMark("This is a limit of those tools, not of Deki or of your project. Windows' "
+                                   "option 'Use Unicode UTF-8 for worldwide language support', in the region "
+                                   "settings, lets them read it.")));
+        }
+    }
+    if (FitsSystemCodePage(projectPath))
     {
         return {};
     }

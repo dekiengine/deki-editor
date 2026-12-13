@@ -133,5 +133,7 @@
     "Your code has an error in %s: %s.": "你的代码在 %s 处有错误：%s。",
     "Your code includes %s, which was not found (%s).": "你的代码包含了 %s，但未找到该文件（%s）。",
     "%s cannot build from this folder: its tools cannot read the letters in %s.": "%s 无法从此文件夹构建：它的工具无法读取 %s 中的字符。",
-    "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "这是这些工具的限制，不是 Deki 或你的项目的问题。要为此平台构建，请使用放在仅含英文字母的文件夹（例如 %s）中的项目副本。"
+    "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "这是这些工具的限制，不是 Deki 或你的项目的问题。要为此平台构建，请使用放在仅含英文字母的文件夹（例如 %s）中的项目副本。",
+    "%s cannot build on this computer: its tools cannot read the letters in %s.": "%s 无法在这台电脑上构建：它的工具无法读取 %s 中的字符。",
+    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "这是这些工具的限制，不是 Deki 或你的项目的问题。打开 Windows 区域设置中的“使用 Unicode UTF-8 提供全球语言支持”选项后即可读取。"
 }

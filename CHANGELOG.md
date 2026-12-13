@@ -162,7 +162,16 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   language only, which Deki does not change. A build for such a platform now
   stops at once with what is wrong and what to do, instead of failing a
   minute in on a path of question marks. A backend says it is free of this
-  with `ITargetBuilder::BuildsInAnyFolder`; the desktop and web ones do.
+  with `ITargetBuilder::BuildsInAnyFolder`; the desktop and web ones do,
+  with the editor's own compiler. The folders the tools themselves are in
+  are checked too: under a user name in another language they cannot build
+  wherever the project is, and the notice says so and names Windows' UTF-8
+  option.
+- **The Desktop toolchain lists only the compiler it builds with.** It
+  showed Visual Studio and any MinGW found as installed, though a Desktop
+  build always uses the editor's own compiler.
+- **Closing the crash window never waits** for the Problem Report it is
+  saving: the report is a process of its own and is saved anyway.
 - The Package Manager's buttons and text were cut off in a narrow or docked
   panel. The buttons now stack and shrink to the pane, the toolbar falls
   back to icons, and the text wraps.

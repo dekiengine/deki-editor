@@ -412,8 +412,11 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
     }
 
     // Saved while the dialog is already up: collecting it takes a moment.
-    CrashReport report;
-    std::thread reportThread(SaveCrashReport, &report);
+    // Kept past this function and the thread left to itself: a report that
+    // hangs must not keep the window from closing. The process ends right
+    // after, and the report, a process of its own, still gets saved.
+    CrashReport& report = *new CrashReport();
+    std::thread(SaveCrashReport, &report).detach();
 
     bool running = true;
     while (running)
@@ -555,9 +558,6 @@ static void ShowCrashDialog(const std::string& title, const std::string& callsta
         }
         SDL_SubmitGPUCommandBuffer(commands);
     }
-
-    // Closed before the report is done: it is still wanted, so wait for it.
-    reportThread.join();
 
     SDL_WaitForGPUIdle(device);
     ImGui_ImplSDLGPU3_Shutdown();

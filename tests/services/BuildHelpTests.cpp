@@ -201,6 +201,18 @@ TEST(BuildHelp, ADeviceBuildIsStoppedOnlyWhereItsToolsCannotRead)
         EXPECT_NE(help.what.find("ESP-IDF cannot build from this folder"), std::string::npos);
         EXPECT_NE(help.todo.find("not of Deki"), std::string::npos);
     }
+
+    // A user name in another language: the tools' own folder is named,
+    // and the project's folder does not matter.
+    const std::string home = "C:/Users/" + Utf8(u8"Γιώργος") + "/.deki-editor/toolchains";
+    const DekiEditor::BuildHelp tools = CheckDevicePlace("C:/deki/game", "ESP-IDF", false, { home });
+    EXPECT_EQ(tools.Empty(), FitsSystemCodePage(home));
+    if (!tools.Empty())
+    {
+        EXPECT_NE(tools.what.find("cannot build on this computer"), std::string::npos);
+        EXPECT_NE(tools.what.find(".deki-editor"), std::string::npos);
+    }
+    EXPECT_TRUE(CheckDevicePlace("C:/deki/game", "Web", true, { home }).Empty());
 }
 
 TEST(BuildHelp, TheEditorsFolderIsCheckedOnItsOwn)

@@ -133,5 +133,7 @@
     "Your code has an error in %s: %s.": "あなたのコードの %s にエラーがあります: %s。",
     "Your code includes %s, which was not found (%s).": "あなたのコードは %s をインクルードしていますが、見つかりませんでした（%s）。",
     "%s cannot build from this folder: its tools cannot read the letters in %s.": "%s はこのフォルダーからビルドできません: そのツールは %s の文字を読めません。",
-    "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。このプラットフォーム向けにビルドするには、英字だけのフォルダー（例: %s）にプロジェクトのコピーを置いて使ってください。"
+    "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。このプラットフォーム向けにビルドするには、英字だけのフォルダー（例: %s）にプロジェクトのコピーを置いて使ってください。",
+    "%s cannot build on this computer: its tools cannot read the letters in %s.": "%s はこのコンピューターではビルドできません: そのツールは %s の文字を読めません。",
+    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。Windows の地域設定にある「ワールドワイド言語サポートで Unicode UTF-8 を使用」をオンにすると読めるようになります。"
 }

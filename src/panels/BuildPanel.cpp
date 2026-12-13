@@ -604,7 +604,8 @@ void BuildPanel::StartBuild()
     // The same check PrepareBuild makes, made here to say it in the editor's
     // language and as a notice.
     if (const BuildHelp place =
-            CheckDevicePlace(m_App->GetProject()->GetPath(), builder->GetName(), builder->BuildsInAnyFolder());
+            CheckDevicePlace(m_App->GetProject()->GetPath(), builder->GetName(), builder->BuildsInAnyFolder(),
+                             { EditorPaths::GetToolchainsDir(), EditorPaths::GetExecutableDir() });
         !place.Empty())
     {
         ActivityPanel::LogError("Build", place.ShownLine());

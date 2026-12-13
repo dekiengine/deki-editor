@@ -8,6 +8,7 @@
 #include <deki-editor/build/TargetBuilder.h>
 #include "EditorApp.h"
 #include "panels/PackageManagerPanel.h"
+#include <deki-editor/EditorPaths.h>
 #include "services/BuildHelp.h"
 #include "services/AssetExporter.h"
 #include "services/ExportTarget.h"
@@ -561,7 +562,8 @@ FirmwareOpResult FirmwareBuildService::PrepareBuild(const std::string& projectPa
     }
 
     // Said now: such a build fails a minute in, on a path full of question marks.
-    if (const BuildHelp place = CheckDevicePlace(projectPath, builder.GetName(), builder.BuildsInAnyFolder());
+    if (const BuildHelp place = CheckDevicePlace(projectPath, builder.GetName(), builder.BuildsInAnyFolder(),
+                                                 { EditorPaths::GetToolchainsDir(), EditorPaths::GetExecutableDir() });
         !place.Empty())
     {
         return Failure(place.Line());
