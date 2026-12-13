@@ -569,6 +569,14 @@ FirmwareOpResult FirmwareBuildService::PrepareBuild(const std::string& projectPa
         return Failure(place.Line());
     }
 
+    // Said now too, but the build goes on: the length is an estimate.
+    if (const BuildHelp length =
+            CheckDevicePathLength(projectPath, builder.GetName(), builder.LongestBuildPath(projectPath), LongPathsOn());
+        !length.Empty())
+    {
+        log(length.Line(), false);
+    }
+
     // The builder must learn its platform before the export below.
     // GetBuildDirectory is per platform only once it knows one; otherwise every
     // board of one framework writes into the same fallback directory, and two

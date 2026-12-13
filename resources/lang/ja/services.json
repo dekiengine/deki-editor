@@ -135,5 +135,7 @@
     "%s cannot build from this folder: its tools cannot read the letters in %s.": "%s はこのフォルダーからビルドできません: そのツールは %s の文字を読めません。",
     "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。このプラットフォーム向けにビルドするには、英字だけのフォルダー（例: %s）にプロジェクトのコピーを置いて使ってください。",
     "%s cannot build on this computer: its tools cannot read the letters in %s.": "%s はこのコンピューターではビルドできません: そのツールは %s の文字を読めません。",
-    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。Windows の地域設定にある「ワールドワイド言語サポートで Unicode UTF-8 を使用」をオンにすると読めるようになります。"
+    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "これはそのツールの制限であり、Deki やあなたのプロジェクトの問題ではありません。Windows の地域設定にある「ワールドワイド言語サポートで Unicode UTF-8 を使用」をオンにすると読めるようになります。",
+    "%s may not build from this folder: its build makes paths of about %s characters, and Windows stops most programs at 260.": "%s はこのフォルダーからはビルドできないかもしれません: ビルドで約 %s 文字のパスができますが、Windows はほとんどのプログラムを 260 文字で止めます。",
+    "Turning on Windows' 'Enable Win32 long paths' option lets them through. Otherwise, if the build fails on a path that is too long, build from a copy of the project in a shorter folder, such as %s.": "Windows の「Win32 の長いパスを有効にする」オプションをオンにすると通るようになります。そうでない場合、パスが長すぎてビルドに失敗したら、短いフォルダー（例: %s）にあるプロジェクトのコピーからビルドしてください。"
 }

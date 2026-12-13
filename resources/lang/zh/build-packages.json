@@ -276,5 +276,6 @@
     "Not used, so left out": "未使用，因此不包含",
     "Needs %s": "需要 %s",
     "Needs %s, which is not installed": "需要 %s，但尚未安装",
-    "This platform cannot build here": "此平台无法在这里构建"
+    "This platform cannot build here": "此平台无法在这里构建",
+    "This build may fail on a long path": "此构建可能因路径过长而失败"
 }

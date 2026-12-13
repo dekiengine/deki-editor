@@ -215,6 +215,22 @@ TEST(BuildHelp, ADeviceBuildIsStoppedOnlyWhereItsToolsCannotRead)
     EXPECT_TRUE(CheckDevicePlace("C:/deki/game", "Web", true, { home }).Empty());
 }
 
+TEST(BuildHelp, ALongBuildPathIsWarnedAboutOnlyWhenWindowsWouldStopIt)
+{
+    using DekiEditor::CheckDevicePathLength;
+    const std::string project = "C:/Users/someone/Documents/Deki/projects/my-game";
+
+    EXPECT_TRUE(CheckDevicePathLength(project, "ESP-IDF", 200, false).Empty());
+    EXPECT_TRUE(CheckDevicePathLength(project, "ESP-IDF", 300, true).Empty());
+#ifdef _WIN32
+    const DekiEditor::BuildHelp help = CheckDevicePathLength(project, "ESP-IDF", 300, false);
+    ASSERT_FALSE(help.Empty());
+    EXPECT_NE(help.what.find("ESP-IDF may not build from this folder"), std::string::npos);
+    EXPECT_NE(help.what.find("300"), std::string::npos);
+    EXPECT_NE(help.todo.find("long paths"), std::string::npos);
+#endif
+}
+
 TEST(BuildHelp, TheEditorsFolderIsCheckedOnItsOwn)
 {
     BuildPlace zip;

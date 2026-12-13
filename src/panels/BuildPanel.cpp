@@ -615,6 +615,15 @@ void BuildPanel::StartBuild()
         return;
     }
 
+    if (const BuildHelp length =
+            CheckDevicePathLength(m_App->GetProject()->GetPath(), builder->GetName(),
+                                  builder->LongestBuildPath(m_App->GetProject()->GetPath()), LongPathsOn());
+        !length.Empty())
+    {
+        ActivityPanel::Log("Build", length.ShownLine());
+        Toast::Push(Toast::Level::Warning, Tr("This build may fail on a long path"), length.ShownLine(), 20.0f);
+    }
+
     ActivityPanel::Log("Build", "Platform: " + platform->displayName + " (" + std::to_string(platform->screenWidth) +
                                     "x" + std::to_string(platform->screenHeight) + ")");
 

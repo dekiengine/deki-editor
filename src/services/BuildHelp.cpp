@@ -486,6 +486,43 @@ BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& bu
                     { SuggestedFolder(LastFolder(projectPath)) }));
 }
 
+BuildHelp CheckDevicePathLength(const std::string& projectPath, const std::string& builderName, size_t longestPath,
+                                bool longPathsOn)
+{
+#ifdef _WIN32
+    if (longPathsOn || longestPath <= kWindowsPathLimit)
+    {
+        return {};
+    }
+    return Help(Say(TrMark("%s may not build from this folder: its build makes paths of about %s characters, and "
+                           "Windows stops most programs at 260."),
+                    { builderName, std::to_string(longestPath) }),
+                Say(TrMark("Turning on Windows' 'Enable Win32 long paths' option lets them through. Otherwise, if "
+                           "the build fails on a path that is too long, build from a copy of the project in a "
+                           "shorter folder, such as %s."),
+                    { SuggestedFolder(LastFolder(projectPath)) }));
+#else
+    (void)projectPath;
+    (void)builderName;
+    (void)longestPath;
+    (void)longPathsOn;
+    return {};
+#endif
+}
+
+bool LongPathsOn()
+{
+#ifdef _WIN32
+    DWORD value = 0;
+    DWORD size = sizeof(value);
+    return RegGetValueW(HKEY_LOCAL_MACHINE, L"SYSTEM\\CurrentControlSet\\Control\\FileSystem", L"LongPathsEnabled",
+                        RRF_RT_REG_DWORD, nullptr, &value, &size) == ERROR_SUCCESS &&
+           value != 0;
+#else
+    return true;
+#endif
+}
+
 std::vector<BuildHelp> CheckEditorPlace(const BuildPlace& place)
 {
     std::vector<BuildHelp> found;

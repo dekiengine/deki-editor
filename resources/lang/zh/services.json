@@ -135,5 +135,7 @@
     "%s cannot build from this folder: its tools cannot read the letters in %s.": "%s 无法从此文件夹构建：它的工具无法读取 %s 中的字符。",
     "This is a limit of those tools, not of Deki or of your project. To build for this platform, use a copy of the project in a folder with English letters only, such as %s.": "这是这些工具的限制，不是 Deki 或你的项目的问题。要为此平台构建，请使用放在仅含英文字母的文件夹（例如 %s）中的项目副本。",
     "%s cannot build on this computer: its tools cannot read the letters in %s.": "%s 无法在这台电脑上构建：它的工具无法读取 %s 中的字符。",
-    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "这是这些工具的限制，不是 Deki 或你的项目的问题。打开 Windows 区域设置中的“使用 Unicode UTF-8 提供全球语言支持”选项后即可读取。"
+    "This is a limit of those tools, not of Deki or of your project. Windows' option 'Use Unicode UTF-8 for worldwide language support', in the region settings, lets them read it.": "这是这些工具的限制，不是 Deki 或你的项目的问题。打开 Windows 区域设置中的“使用 Unicode UTF-8 提供全球语言支持”选项后即可读取。",
+    "%s may not build from this folder: its build makes paths of about %s characters, and Windows stops most programs at 260.": "%s 可能无法从此文件夹构建：它的构建会产生约 %s 个字符的路径，而 Windows 会让大多数程序在 260 个字符处停止。",
+    "Turning on Windows' 'Enable Win32 long paths' option lets them through. Otherwise, if the build fails on a path that is too long, build from a copy of the project in a shorter folder, such as %s.": "打开 Windows 的“启用 Win32 长路径”选项即可通过。否则，如果构建因路径过长而失败，请从放在较短文件夹（例如 %s）中的项目副本构建。"
 }

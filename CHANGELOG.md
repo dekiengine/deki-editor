@@ -176,6 +176,13 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   user, named by a number rather than the name. Tools already installed in the
   old folder are not moved (their own settings hold its path): install them
   again from the Build panel.
+- **A device build warns before it makes paths Windows would stop.** Each
+  backend says how deep its build goes (`ITargetBuilder::LongestBuildPath`,
+  measured from real builds: ESP-IDF and Tactility 236 characters past the
+  project's folder, Pico 220, Desktop and Web 145). When the project's folder
+  plus that passes 260 and Windows' long paths option is off, the Build
+  panel says so before the build, names the option, and builds anyway: the
+  length is an estimate.
 - **The Desktop toolchain lists only the compiler it builds with.** It
   showed Visual Studio and any MinGW found as installed, though a Desktop
   build always uses the editor's own compiler.

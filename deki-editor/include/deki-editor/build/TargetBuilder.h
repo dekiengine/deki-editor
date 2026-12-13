@@ -387,6 +387,13 @@ public:
     /// before the build starts instead of letting it fail far inside the
     /// toolchain. True only for a backend whose every tool was seen to work.
     virtual bool BuildsInAnyFolder() const { return false; }
+
+    /// About how long the longest path this backend's build makes for
+    /// `projectPath` is: the deepest one seen, measured from real builds.
+    /// Windows stops a program at 260 characters unless its long paths
+    /// option is on, so the editor warns before a build that would pass
+    /// it. The default is for a backend nobody measured.
+    virtual size_t LongestBuildPath(const std::string& projectPath) const { return projectPath.size() + 200; }
 };
 
 }  // namespace DekiEditor

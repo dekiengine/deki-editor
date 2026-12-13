@@ -98,6 +98,18 @@ std::vector<BuildHelp> CheckBuildPlace(const BuildPlace& place);
 BuildHelp CheckDevicePlace(const std::string& projectPath, const std::string& builderName, bool buildsInAnyFolder,
                            const std::vector<std::string>& toolFolders = {});
 
+// A warning, before a device build starts, when its paths will be longer
+// than Windows lets most programs use: `longestPath` is the backend's
+// estimate (ITargetBuilder::LongestBuildPath), `longPathsOn` whether
+// Windows' long paths option is on (LongPathsOn). Empty when there is
+// nothing to say. A warning, not a stop: the length is an estimate.
+BuildHelp CheckDevicePathLength(const std::string& projectPath, const std::string& builderName, size_t longestPath,
+                                bool longPathsOn);
+
+// Whether Windows' long paths option (LongPathsEnabled) is on. Always true
+// elsewhere.
+bool LongPathsOn();
+
 // The same for the editor's folder alone, for the first screen, before any
 // project is chosen. `place.projectPath` is not read.
 std::vector<BuildHelp> CheckEditorPlace(const BuildPlace& place);

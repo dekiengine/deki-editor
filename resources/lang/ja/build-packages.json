@@ -276,5 +276,6 @@
     "Not used, so left out": "未使用のため省かれます",
     "Needs %s": "%s が必要",
     "Needs %s, which is not installed": "%s が必要ですが、インストールされていません",
-    "This platform cannot build here": "このプラットフォームはここではビルドできません"
+    "This platform cannot build here": "このプラットフォームはここではビルドできません",
+    "This build may fail on a long path": "このビルドは長いパスで失敗するかもしれません"
 }
