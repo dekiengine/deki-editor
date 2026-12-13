@@ -6,6 +6,12 @@
 # binary inside does not report.
 #
 # The archives are not code-signed (see SETUP.md, "Packaged builds").
+#
+# A dry run (Actions > Release > Run workflow, "dry run" ticked) also takes a
+# branch, such as 0.60: it builds and checks that branch as a release would,
+# with each package of the new projects at its branch of the same name where
+# it has one (else master), and publishes nothing. The tag check is left out,
+# as a branch has no tag yet; the editor and engine must still agree.
 
 name: Release
 
@@ -16,7 +22,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Existing tag to (re)build and publish
+        description: Existing tag to (re)build and publish; with a dry run, any branch (0.60)
         required: true
       dry_run:
         description: Build and check the new-project builds, but publish nothing
@@ -32,12 +38,15 @@ permissions:
 env:
   CMAKE_BUILD_TYPE: Release
   RELEASE_TAG: ${{ github.event.inputs.tag || github.ref_name }}
+  DRY_RUN: ${{ github.event.inputs.dry_run == 'true' }}
 
 jobs:
   check:
     name: Version and changelog
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    outputs:
+      packages_branch: ${{ steps.packages.outputs.branch }}
     steps:
       # actions/checkout first so the composite action below exists in the tree.
       - uses: actions/checkout@v7
@@ -47,7 +56,23 @@ jobs:
       - uses: ./.github/actions/checkout-with-engine
         with:
           ref: ${{ env.RELEASE_TAG }}
-      - run: python3 tools/ci/check_version.py --tag "$RELEASE_TAG"
+      - name: Versions agree
+        run: |
+          if [ "$DRY_RUN" = "true" ] && ! [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            python3 tools/ci/check_version.py
+          else
+            python3 tools/ci/check_version.py --tag "$RELEASE_TAG"
+          fi
+      # The branch the new projects take their packages from: a dry run of a
+      # branch tests it with the packages' branch of the same name.
+      - name: Packages branch
+        id: packages
+        run: |
+          if [ "$DRY_RUN" = "true" ] && ! [[ "$RELEASE_TAG" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "branch=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          else
+            echo "branch=master" >> "$GITHUB_OUTPUT"
+          fi
 
   windows:
     name: Package Windows
@@ -225,7 +250,10 @@ jobs:
   # because the checks before it used existing projects only.
   smoke-windows:
     name: New project (Windows archive)
-    needs: windows
+    needs: [check, windows]
+    env:
+      PACKAGES_BRANCH: ${{ needs.check.outputs.packages_branch }}
+      GH_TOKEN: ${{ github.token }}
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -247,7 +275,7 @@ jobs:
         shell: pwsh
         run: |
           $zip = Get-ChildItem archive -Filter 'DekiEditor-*-windows-x86_64.zip' | Select-Object -First 1
-          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -Firmware -Demo
+          tools/ci/first-install-check.ps1 -Archive $zip.FullName -Master -PackagesBranch $env:PACKAGES_BRANCH -Firmware -Demo
       - name: Editor log on failure
         if: failure()
         shell: bash
@@ -255,7 +283,10 @@ jobs:
 
   smoke-linux:
     name: New project (Linux archive)
-    needs: linux
+    needs: [check, linux]
+    env:
+      PACKAGES_BRANCH: ${{ needs.check.outputs.packages_branch }}
+      GH_TOKEN: ${{ github.token }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     container:
@@ -277,6 +308,15 @@ jobs:
         run: mv "$(command -v git)" "$(command -v git).hidden"
       - name: Unpack, new project, build
         run: |
+          # PACKAGES_BRANCH where the package has that branch, else master.
+          packages_branch_of() {
+            if [ "$PACKAGES_BRANCH" != "master" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
+                 "https://api.github.com/repos/dekiengine/$1/branches/$PACKAGES_BRANCH"; then
+              echo "$PACKAGES_BRANCH"
+            else
+              echo master
+            fi
+          }
           cd archive
           tar -xzf DekiEditor-*-linux-x86_64.tar.gz
           editor="$PWD/DekiEditor-linux-x86_64/DekiEditor"
@@ -287,7 +327,7 @@ jobs:
           # project has, at its master (pushed before the editor is tagged;
           # docs/releasing.md). The registry still has the last release's.
           for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            xvfb-run -a "$editor" --packages-add "$p" --version branch:master "$parent/fresh"
+            xvfb-run -a "$editor" --packages-add "$p" --version "branch:$(packages_branch_of "$p")" "$parent/fresh"
           done
           xvfb-run -a "$editor" --build-code "$parent/fresh"
           xvfb-run -a "$editor" --build-firmware --platform native_simulator "$parent/fresh"
@@ -297,7 +337,10 @@ jobs:
 
   smoke-macos:
     name: New project (macOS archive)
-    needs: macos
+    needs: [check, macos]
+    env:
+      PACKAGES_BRANCH: ${{ needs.check.outputs.packages_branch }}
+      GH_TOKEN: ${{ github.token }}
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -312,6 +355,15 @@ jobs:
       - name: Unpack, new project, build
         run: |
           set -e
+          # PACKAGES_BRANCH where the package has that branch, else master.
+          packages_branch_of() {
+            if [ "$PACKAGES_BRANCH" != "master" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
+                 "https://api.github.com/repos/dekiengine/$1/branches/$PACKAGES_BRANCH"; then
+              echo "$PACKAGES_BRANCH"
+            else
+              echo master
+            fi
+          }
           cd archive
           tar -xzf DekiEditor-*-macos-arm64.tar.gz
           editor="$PWD/DekiEditor-macos-arm64/DekiEditor"
@@ -323,7 +375,7 @@ jobs:
           "$editor" --new-project fresh "$parent"
           # The packages as they are about to be released.
           for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            "$editor" --packages-add "$p" --version branch:master "$parent/fresh"
+            "$editor" --packages-add "$p" --version "branch:$(packages_branch_of "$p")" "$parent/fresh"
           done
           "$editor" --build-code "$parent/fresh"
           "$editor" --build-firmware --platform native_simulator "$parent/fresh"

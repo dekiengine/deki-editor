@@ -28,6 +28,8 @@
 param(
     [Parameter(Mandatory)] [string]$Archive,
     [switch]$Master,
+    # With -Master: each package at this branch instead, where it has one.
+    [string]$PackagesBranch = 'master',
     [switch]$Firmware,
     [switch]$Demo,
     [string]$DemoUrl = 'https://github.com/dekiengine/deki-demo/archive/refs/heads/master.zip',
@@ -80,7 +82,18 @@ try {
     if ($Master) {
         $names = (Get-Content (Join-Path $project 'deki-packages.json') -Raw | ConvertFrom-Json).packages.PSObject.Properties.Name
         foreach ($name in $names) {
-            Invoke-Editor @('--packages-add', $name, '--version', 'branch:master', $project)
+            $branch = 'master'
+            if ($PackagesBranch -ne 'master') {
+                $headers = @{}
+                if ($env:GH_TOKEN) { $headers['Authorization'] = "Bearer $env:GH_TOKEN" }
+                try {
+                    Invoke-RestMethod -Uri "https://api.github.com/repos/dekiengine/$name/branches/$PackagesBranch" -Headers $headers | Out-Null
+                    $branch = $PackagesBranch
+                } catch {
+                    $branch = 'master'
+                }
+            }
+            Invoke-Editor @('--packages-add', $name, '--version', "branch:$branch", $project)
         }
     }
     Invoke-Editor @('--build-code', $project)
