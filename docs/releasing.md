@@ -31,7 +31,7 @@ five rules:
 5. **The editor goes out before the packages that need it**, and the
    registry after them, so that message always has a download to point at.
    A release that moves `DEKI_OLDEST_SUPPORTED_PACKAGE` cannot keep this
-   fully; see 4.3.
+   fully; see 4.1 to 4.7.
 
 And one for whoever adds a package:
 
@@ -150,35 +150,19 @@ Every box, on the branches about to be released:
 
 The release workflow builds a new project from each archive before it
 publishes, so a release whose new project does not build is never published.
-To try that without publishing: `gh workflow run Release -f tag=<tag> -f
-dry_run=true`.
+To try that without publishing, run the Release button as a dry run (4.1 to
+4.7): `gh workflow run release.yml --ref <branch> -f branch=<branch> -f
+version=X.Y.Z -f publish=false`.
 
 Nothing goes on master until every box is ticked.
 
 ## 4. Release, in this order
 
-`X.Y.Z` is the new version. Commits follow the house style: the subject is
-the bare version, the body a few bullets, then the Co-Authored-By line if one
-applies. Tags are annotated, with the version as the message:
-`git tag -a X.Y.Z -m X.Y.Z`.
+`X.Y.Z` is the new version. The Release button does all of it, in this
+order. Its commits have the bare version as their subject, and its tags are
+annotated, with the version as the message (`git tag -a X.Y.Z -m X.Y.Z`).
 
-### 4.1 Each repo's branch onto master
-
-For every releasing package and the demo (the Release button does deki-engine
-and deki-editor itself, 4.2 and 4.3):
-
-```bash
-git -C <repo> switch master
-git -C <repo> merge --ff-only <branch>
-```
-
-The branch already has master in it (step 2), so this fast-forwards.
-Then push the releasing packages' master, without tags: the editor's
-release workflow builds a new project with the packages' master before it
-publishes (4.3), and users see nothing until the tags and the registry
-(4.4, 4.5). Nothing else is pushed yet.
-
-### 4.2 and 4.3 The engine and the editor: the Release button
+### 4.1 to 4.7: the Release button
 
 **Actions → Release → Run workflow** in deki-editor, with:
 
@@ -187,27 +171,70 @@ publishes (4.3), and users see nothing until the tags and the registry
 - **version:** `X.Y.Z`;
 - **publish:** unticked first.
 
-Unticked, it is a dry run that changes nothing: it sets the version in the
-engine's and editor's `CMakeLists.txt` and turns each `## Unreleased` into
-`## X.Y.Z - YYYY-MM-DD` (`tools/ci/release.py stamp`), checks the versions
-and the changelog, builds the Windows, Linux and macOS archives, builds a
-new project and the Deki Demo with each on a clean machine (each package at
-the branch of the same name where it has one, else master), and rehearses
-the release commits in throwaway clones. It stops, saying why, when the
-version is not above the last release or already exists, or when the branch
-does not have master in it (step 2).
+Unticked, it is a dry run that changes nothing. It:
+
+- sets the version in the engine's and editor's `CMakeLists.txt` and turns
+  each `## Unreleased` into `## X.Y.Z - YYYY-MM-DD`
+  (`tools/ci/release.py stamp`), and checks the versions and the changelog;
+- builds the Windows, Linux and macOS archives, and with each, on a clean
+  machine, a new project and the Deki Demo (each package at the branch of the
+  same name where it has one, else its default branch);
+- builds the docs from the Linux archive;
+- rehearses every release commit in throwaway clones: the engine, the
+  editor, each package, the registry, the demo and the website
+  (`tools/ci/release.py publish` and `catalog`);
+- asks GitHub, with the release's own credentials, whether every push would
+  be let through (the **Publishing access** job).
+
+It stops, saying why, when the version is not above the last release or
+already exists, or when a branch does not have its default branch in it
+(step 2). A package with changes but no `## Unreleased` in its changelog, or
+with a `minEngine` above the release or below
+`DEKI_OLDEST_SUPPORTED_PACKAGE`, stops it too, every one named. A green dry
+run means publishing will work.
 
 When it is green, run it again with **publish** ticked. After the same
-checks it puts the branch onto master in deki-engine and then deki-editor
-(fast-forward only), commits `X.Y.Z` with the version set in each, tags it,
-points the editor's submodule at the engine's release commit, pushes, and
-publishes the GitHub release **Deki Editor X.Y.Z** with the changelog
-section as its notes. It stops before pushing anything if the branch moved
-after it was built.
+checks it:
 
-Every run, dry or not, also tries the release's credentials (the
-**Publishing access** job): it asks GitHub whether the pushes would be let
-through, so a green dry run means publishing will work.
+1. **The code (4.1 to 4.4).** In deki-engine, deki-editor (its submodule on
+   the engine's release commit) and every package in the registry with
+   commits since its last tag, it puts the branch onto the default branch
+   (`master`, or `main` for some packages; fast-forward only). It sets the
+   version: the engine's and editor's `project()`, and in each package's
+   `CHANGELOG.md`, `## Unreleased` becomes `## X.Y.Z` (no date for packages).
+   It commits `X.Y.Z` and tags it in each. Everything is prepared before
+   anything is pushed, and it stops before pushing if the editor's branch
+   moved after it was built. A package with no commits since its last tag
+   keeps its version (rule 2), unless the release moves
+   `DEKI_OLDEST_SUPPORTED_PACKAGE` (rule 3): then every package releases,
+   one without changes with a changelog line saying so.
+2. **The editor's GitHub release:** **Deki Editor X.Y.Z**, the three archives
+   and their `.sha256` files, with the changelog section as its notes. When
+   the release moves `DEKI_OLDEST_SUPPORTED_PACKAGE`, the registry (3) is
+   pushed before this, so the new editor never finds only packages it
+   refuses.
+3. **The registry (4.5):** each released package's entry gets `X.Y.Z` in
+   `versions` and as `latest`, with `minEngine` and `requires` from its
+   `package.json`; `index.json` is made again (`build-index.py`). Users see
+   the new versions from here.
+4. **The demo (4.6):** its released packages move onto `X.Y.Z` in
+   `deki-packages.json` and `deki-packages-lock.json`.
+5. **The website (4.7):** `data/registry.json` (the registry's index),
+   `data/editor_release.json` (the new release's downloads) and the version
+   in `layouts/partials/structured-data.html`. The push to `main` deploys it.
+6. **The docs (4.7):** built from the new registry with the Linux archive and
+   published (`tools/docs/build_docs.py --publish`): the main site to
+   dekiengine/docs and each package's to its `gh-pages`.
+
+A publish that stopped half way can be run again (**Re-run failed jobs**):
+what already went out is not made again.
+
+**A new package** is not released by the button the first time: create its
+repository at `dekiengine/<id>` (public, with a description), push master,
+and add its registry entry by hand (`id`, `displayName`, `description`,
+`repo`, `minEngine`, `versions`, `latest`, `requires`, `docs`; the `id`
+must match the file name), then `python build-index.py`. From then on the
+button releases it with the rest.
 
 #### Setting up the release app (once)
 
@@ -217,87 +244,45 @@ own token can only write to deki-editor.
 1. **Create it:** github.com/organizations/dekiengine/settings/apps/new.
    Any name (*Deki Release*); homepage `https://github.com/dekiengine`;
    untick **Webhook → Active**. Under **Repository permissions**, set
-   **Contents** and **Workflows** to *Read and write*. **Only on this
-   account**. Create.
+   **Contents**, **Workflows** and **Pages** to *Read and write*. **Only on
+   this account**. Create.
 2. **Key:** on the app's page, note its **Client ID**, then **Generate a
    private key**, which downloads a `.pem` file.
-3. **Install it:** **Install App → dekiengine → Only select repositories**:
-   deki-engine and deki-editor.
+3. **Install it:** **Install App → dekiengine → All repositories**, so a
+   new package is covered too.
 4. **Secrets:** in deki-editor, **Settings → Secrets and variables →
    Actions → New repository secret**: `RELEASE_APP_CLIENT_ID` (the Client
    ID) and `RELEASE_APP_KEY` (the whole `.pem` file's text). Then delete the
    `.pem` file.
-5. **Rules:** in deki-editor, **Settings → Rules → Rulesets**, add the app
-   to the bypass list of *Default branch changes by pull request* and of
-   *Release tags by owners only* (*Always allow*). A rule added later that
-   stops the release is named by the next run's Publishing access job.
+5. **Rules:** add the app to the bypass list (*Always allow*) of every
+   ruleset that would stop a release: in deki-editor, *Default branch
+   changes by pull request* and *Release tags by owners only*; in deki-web,
+   *Default branch changes by pull request*. A rule added later that stops
+   the release is named by the next run's Publishing access job.
+
+An app made before the packages were released by the button has only
+Contents and Workflows and is installed on deki-engine and deki-editor:
+give it **Pages** (*Read and write*; the organization owner then accepts the
+new permission under **Settings → GitHub Apps → Deki Release**), and switch
+its installation to **All repositories**.
 
 **When `DEKI_OLDEST_SUPPORTED_PACKAGE` moved (rule 3), the new-project jobs
-fail until the registry is pushed.** `--new-project` installs the starter's
-packages from the public registry, which still lists the last release's, and
-the new editor refuses every one ("this editor needs X.Y.Z or newer"). For
-such a release, have the package commits and registry entries ready, do 4.4
-and 4.5 while the run waits, then run the failed jobs again
-(`gh run rerun <run id> --failed`). 0.40.0 went out this way.
+may fail until the registry is pushed.** `--new-project` installs the
+starter's packages from the public registry, which still lists the last
+release's, and the new editor refuses every one ("this editor needs X.Y.Z or
+newer"). Then push the packages and the registry by hand with the release's
+token in `RELEASE_TOKEN`
+(`python tools/ci/release.py publish --version X.Y.Z --branch <branch> --push --plan plan.json`,
+then `python tools/ci/release.py catalog --version X.Y.Z --plan plan.json --parts registry --push`),
+and run the failed jobs again (`gh run rerun <run id> --failed`). The
+publish run then goes on from there. 0.40.0 went out this way, by hand.
 
-- [ ] **Check the release** has all three archives and their `.sha256` files.
+- [ ] **Check the release** has all three archives and their `.sha256`
+  files, the registry lists the new versions, and the website offers the
+  new download.
 
 If a published release is wrong, never move its tag: fix it and release a
 patch.
-
-### 4.4 The packages
-
-For each releasing package:
-
-1. **`CHANGELOG.md`:** rename `## Unreleased` to `## X.Y.Z` (packages put no
-   date on the heading).
-2. **If `minEngine` moves:** set it in `package.json`, and add under
-   `### Changed`:
-
-   > `minEngine` X.Y.Z: built against engine X.Y.Z. A build of this package
-   > from before does not load and is rebuilt.
-
-3. Commit `X.Y.Z`, tag `X.Y.Z`, then push master and the tag.
-
-**A new package** first needs its repository at `dekiengine/<id>`. Create it
-public with a description, add it as `origin`, and push master. Its first
-release is the current `X.Y.Z`.
-
-### 4.5 The registry
-
-The registry is what users see, and a push to its master publishes at once,
-so it comes after the editor and the packages. When rule 3 applies, it comes
-before the editor's release is published (4.3).
-
-1. **For each releasing package, `deki-registry/packages/<id>.json`:**
-   - append `X.Y.Z` to `versions`
-   - set `latest` to it
-   - copy `minEngine` and `requires` from the package's own `package.json`
-2. **For a new package:** a new file with `id`, `displayName`,
-   `description`, `repo`, `minEngine`, `versions`, `latest`, `requires` and
-   `docs`. The `id` must match the file name.
-3. Regenerate and publish the index:
-
-   ```bash
-   python build-index.py
-   ```
-
-   Commit `packages/` and `index.json` together, then push.
-
-### 4.6 The demo
-
-`deki-demo/deki-packages.json` and `deki-packages-lock.json`: set each
-releasing package to `X.Y.Z`. Commit "Moved the demo onto X.Y.Z" and push.
-
-### 4.7 The docs and the site
-
-- **Reference docs:** `python tools/docs/build_docs.py --publish`
-  (needs `gh`). It pushes the main docs and each package's `gh-pages`.
-- **deki-web:**
-  - the version in `layouts/partials/nav.html`
-  - `data/registry.json`, copied from the registry's `index.json`
-
-  Then commit and push `main`, which deploys the site.
 
 ### 4.8 Clean up
 

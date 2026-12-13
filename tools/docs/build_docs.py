@@ -39,6 +39,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tarfile
 import urllib.request
 import zipfile
 
@@ -78,6 +79,10 @@ DOXYGEN_WINDOWS_ZIP = (
     f"https://github.com/doxygen/doxygen/releases/download/Release_{DOXYGEN_VERSION.replace('.', '_')}/"
     f"doxygen-{DOXYGEN_VERSION}.windows.x64.bin.zip")
 DOXYGEN_WINDOWS_SHA256 = "e84f54cfd49ef06b0b16536056dbec0c496323de28abcce53a4269463de35eaf"
+DOXYGEN_LINUX_TARGZ = (
+    f"https://github.com/doxygen/doxygen/releases/download/Release_{DOXYGEN_VERSION.replace('.', '_')}/"
+    f"doxygen-{DOXYGEN_VERSION}.linux.bin.tar.gz")
+DOXYGEN_LINUX_SHA256 = "14fa81bdc34171edb5f1f02b1d60e74802f0439b77fa44e592565d517d72df90"
 MAIN_URL = "https://dekiengine.github.io/docs/"
 
 
@@ -112,16 +117,31 @@ def find_doxygen(docs_dir):
     local = os.path.join(docs_dir, "doxygen", "doxygen.exe" if platform.system() == "Windows" else "doxygen")
     if os.path.isfile(local):
         return local
-    if platform.system() != "Windows":
-        raise SystemExit("doxygen is not on PATH; install it (apt install doxygen / brew install doxygen)")
+    linux = platform.system() == "Linux" and platform.machine() in ("x86_64", "AMD64")
+    if platform.system() != "Windows" and not linux:
+        raise SystemExit("doxygen is not on PATH; install it (brew install doxygen)")
+    url, sha256 = (DOXYGEN_LINUX_TARGZ, DOXYGEN_LINUX_SHA256) if linux else (DOXYGEN_WINDOWS_ZIP,
+                                                                           DOXYGEN_WINDOWS_SHA256)
     log(f"downloading Doxygen {DOXYGEN_VERSION} to {os.path.dirname(local)}")
-    with urllib.request.urlopen(DOXYGEN_WINDOWS_ZIP, timeout=120) as r:
+    with urllib.request.urlopen(url, timeout=300) as r:
         data = r.read()
     digest = hashlib.sha256(data).hexdigest()
-    if digest != DOXYGEN_WINDOWS_SHA256:
+    if digest != sha256:
         raise SystemExit(f"Doxygen download hash mismatch: {digest}")
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        z.extractall(os.path.dirname(local))
+    os.makedirs(os.path.dirname(local), exist_ok=True)
+    if not linux:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            z.extractall(os.path.dirname(local))
+        return local
+    # The Linux archive holds doxygen-<version>/bin/doxygen, among others;
+    # only the program is taken.
+    with tarfile.open(fileobj=io.BytesIO(data), mode="r:gz") as tar:
+        member = next((m for m in tar.getmembers() if m.isfile() and m.name.endswith("/bin/doxygen")), None)
+        if member is None:
+            raise SystemExit("the Doxygen download has no bin/doxygen")
+        with tar.extractfile(member) as src, open(local, "wb") as dst:
+            shutil.copyfileobj(src, dst)
+    os.chmod(local, 0o755)
     return local
 
 

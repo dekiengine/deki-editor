@@ -1,25 +1,31 @@
 # Release: the Release button (Actions > Release > Run workflow) releases a
-# branch as a version. It builds Windows, Linux and macOS from the branch with
-# the version set (tools/ci/release.py stamp), packages them with the bundled
-# toolchain (tools/package-*.{ps1,sh}), builds a new project and the Deki Demo
-# with each archive on a clean machine, and only then, with "publish" ticked:
-# puts the branch onto master in deki-engine and deki-editor, commits and
-# tags the version in each (tools/ci/release.py publish, docs/releasing.md 4.2
-# and 4.3), and publishes the GitHub release, one archive per platform plus
-# its SHA-256, with the version's CHANGELOG section as its notes.
+# branch as a version, all of docs/releasing.md section 4. It builds Windows,
+# Linux and macOS from the branch with the version set (tools/ci/release.py
+# stamp), packages them with the bundled toolchain (tools/package-*.{ps1,sh}),
+# builds a new project and the Deki Demo with each archive on a clean
+# machine, builds the docs, and only then, with "publish" ticked:
+#   - puts the branch onto the default branch, commits and tags the version
+#     in deki-engine, deki-editor and every package with changes since its
+#     last release (tools/ci/release.py publish);
+#   - publishes the GitHub release, one archive per platform plus its
+#     SHA-256, with the version's CHANGELOG section as its notes;
+#   - lists the packages' new versions in the registry, moves the demo onto
+#     them, and updates the website (tools/ci/release.py catalog);
+#   - publishes the docs.
 #
 # Unticked, it is a dry run: all of the above but the pushes and the release,
 # which it rehearses in throwaway clones instead, asking GitHub, with the
-# release's own credentials, whether the pushes would be let through. A green
-# dry run means publishing will work.
+# release's own credentials, whether every push would be let through. A green
+# dry run means publishing will work. A publish that stopped half way can be
+# run again: what already went out is not made again.
 #
 # The new projects take each package at its branch of the same name where it
 # has one, else master: what is about to be released.
 #
-# Publishing pushes to deki-engine and deki-editor, which the workflow's own
-# token cannot do for deki-engine. It takes a GitHub App's (secrets
-# RELEASE_APP_CLIENT_ID and RELEASE_APP_KEY) or else a token in the secret
-# RELEASE_TOKEN, either able to write to both.
+# Publishing pushes to every Deki repository, which the workflow's own token
+# cannot do. It takes a GitHub App's (secrets RELEASE_APP_CLIENT_ID and
+# RELEASE_APP_KEY) or else a token in the secret RELEASE_TOKEN, either able
+# to write to all of them.
 #
 # The archives are not code-signed (see SETUP.md, "Packaged builds").
 
@@ -87,13 +93,17 @@ jobs:
         run: python3 tools/ci/release.py stamp --version "$RELEASE_VERSION" --date "${{ steps.place.outputs.date }}"
       - name: Versions and changelog agree
         run: python3 tools/ci/check_version.py --tag "$RELEASE_VERSION"
-      # The pushes, rehearsed: the branch must go onto master in both
-      # repositories, and the editor must build with the engine's branch.
+      # The pushes, rehearsed: the branch must go onto the default branch in
+      # every repository, the editor must build with the engine's branch, and
+      # every package that releases must be ready to (its changelog, its
+      # minEngine). Then the registry, the demo and the website from that.
       - name: Rehearse the release commits
         run: |
           python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
             --date "${{ steps.place.outputs.date }}" --editor-sha "${{ steps.place.outputs.sha }}" \
-            --work "$RUNNER_TEMP/release-rehearsal"
+            --work "$RUNNER_TEMP/release-rehearsal" --plan "$RUNNER_TEMP/plan.json"
+          python3 tools/ci/release.py catalog --version "$RELEASE_VERSION" --plan "$RUNNER_TEMP/plan.json" \
+            --work "$RUNNER_TEMP/catalog-rehearsal"
 
   windows:
     name: Package Windows
@@ -423,42 +433,6 @@ jobs:
     name: Publishing access
     needs: check
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ needs.check.outputs.sha }}
-      - name: Which credentials
-        id: which
-        env:
-          APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-        run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
-      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
-        id: app
-        if: ${{ steps.which.outputs.app == 'true' }}
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_KEY }}
-          owner: dekiengine
-          repositories: deki-engine,deki-editor
-          # Releasing a branch that changed a workflow pushes that change.
-          permission-contents: write
-          permission-workflows: write
-      - name: The pushes would be let through
-        env:
-          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
-        run: |
-          python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
-            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --try-push \
-            --work "$RUNNER_TEMP/release-access"
-
-  publish:
-    name: Publish
-    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos]
-    if: ${{ inputs.publish }}
-    permissions:
-      contents: write
-    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
@@ -469,6 +443,8 @@ jobs:
         env:
           APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
         run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # Every repository the app is installed on: the engine, the editor, the
+      # packages, the registry, the demo, the website and the docs.
       - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
         id: app
         if: ${{ steps.which.outputs.app == 'true' }}
@@ -476,19 +452,72 @@ jobs:
           client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_APP_KEY }}
           owner: dekiengine
-          repositories: deki-engine,deki-editor
           # Releasing a branch that changed a workflow pushes that change.
           permission-contents: write
           permission-workflows: write
-      # 4.2 and 4.3: the branch onto master, the version committed and tagged,
-      # pushed, in deki-engine then deki-editor. Stops before pushing anything
-      # if the branch moved since it was built.
-      - name: Release commits and tags
+          # A package's docs site is turned on the first time it publishes.
+          permission-pages: write
+      - name: The pushes would be let through
         env:
           RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
         run: |
           python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
-            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --push
+            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --try-push \
+            --work "$RUNNER_TEMP/release-access" --plan "$RUNNER_TEMP/plan.json"
+          python3 tools/ci/release.py catalog --version "$RELEASE_VERSION" --plan "$RUNNER_TEMP/plan.json" \
+            --try-push --work "$RUNNER_TEMP/catalog-access"
+
+  publish:
+    name: Publish
+    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos]
+    if: ${{ inputs.publish }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+      - name: Which credentials
+        id: which
+        env:
+          APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        id: app
+        if: ${{ steps.which.outputs.app == 'true' }}
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          owner: dekiengine
+          # Releasing a branch that changed a workflow pushes that change.
+          permission-contents: write
+          permission-workflows: write
+      # 4.1 to 4.4: the branch onto the default branch, the version committed
+      # and tagged, pushed, in deki-engine, deki-editor and every package
+      # with changes since its last release. Everything is prepared before
+      # anything is pushed, and it stops before pushing if the editor's
+      # branch moved since it was built.
+      - name: Release commits and tags
+        id: code
+        env:
+          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/ci/release.py publish --version "$RELEASE_VERSION" --branch "$RELEASE_BRANCH" \
+            --date "${{ needs.check.outputs.date }}" --editor-sha "${{ needs.check.outputs.sha }}" --push \
+            --work "$RUNNER_TEMP/release" --plan "$RUNNER_TEMP/plan.json"
+          echo "oldest_moves=$(python3 -c "import json, sys; print(str(json.load(open(sys.argv[1]))['oldestMoves']).lower())" "$RUNNER_TEMP/plan.json")" >> "$GITHUB_OUTPUT"
+      # A release that moves DEKI_OLDEST_SUPPORTED_PACKAGE: the new editor
+      # loads none of the packages' earlier versions, so the registry lists
+      # the new ones before the editor can be downloaded (docs/releasing.md 4.5).
+      - name: The registry first
+        if: ${{ steps.code.outputs.oldest_moves == 'true' }}
+        env:
+          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/ci/release.py catalog --version "$RELEASE_VERSION" --plan "$RUNNER_TEMP/plan.json" \
+            --parts registry --push --work "$RUNNER_TEMP/catalog-first"
       - uses: actions/download-artifact@v8
         with:
           path: artifacts
@@ -521,5 +550,101 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$RELEASE_VERSION" artifacts/* --verify-tag --title "Deki Editor $RELEASE_VERSION" \
-            --notes-file notes.md
+          if gh release view "$RELEASE_VERSION" >/dev/null 2>&1; then
+            echo "The GitHub release $RELEASE_VERSION is already published"
+          else
+            gh release create "$RELEASE_VERSION" artifacts/* --verify-tag --title "Deki Editor $RELEASE_VERSION" \
+              --notes-file notes.md
+          fi
+      # 4.5 to 4.7: the registry lists the new versions (users see them from
+      # here), the demo moves onto them, and the website takes the package
+      # list and the editor's download.
+      - name: Registry, demo and website
+        env:
+          RELEASE_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          python3 tools/ci/release.py catalog --version "$RELEASE_VERSION" --plan "$RUNNER_TEMP/plan.json" \
+            --parts registry,demo,site --push --work "$RUNNER_TEMP/catalog"
+
+  docs:
+    name: Docs
+    needs: [check, linux, publish]
+    # In a dry run, built to show they build; when publishing, built from
+    # the registry the release just updated, and published.
+    if: ${{ always() && needs.check.result == 'success' && needs.linux.result == 'success' && (inputs.publish && needs.publish.result == 'success' || !inputs.publish) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: ghcr.io/dekiengine/deki-linux-build:2
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash -e {0}
+    steps:
+      # actions/checkout first so the composite action below exists in the tree.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.publish && inputs.version || needs.check.outputs.sha }}
+          submodules: false
+      - uses: ./.github/actions/checkout-with-engine
+        with:
+          ref: ${{ inputs.publish && inputs.version || needs.check.outputs.sha }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-linux
+          path: archive
+      - name: Which credentials
+        id: which
+        if: ${{ inputs.publish }}
+        env:
+          APP_CLIENT_ID: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+        run: echo "app=$([ -n "$APP_CLIENT_ID" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc  # v3.4.0
+        id: app
+        if: ${{ inputs.publish && steps.which.outputs.app == 'true' }}
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_KEY }}
+          owner: dekiengine
+          permission-contents: write
+          # A package's docs site is turned on the first time it publishes.
+          permission-pages: write
+      # The docs builder reads the registry, the website and each package's
+      # checkout beside the editor's, as on a developer's machine.
+      - name: The registry, the website and the packages beside the editor
+        run: |
+          git config --global --add safe.directory '*'
+          cd ..
+          git clone --quiet --depth 1 https://github.com/dekiengine/registry.git deki-registry
+          git clone --quiet --depth 1 https://github.com/dekiengine/deki-web.git deki-web
+          mkdir -p packages
+          python3 - <<'EOF'
+          import json, subprocess
+          for pkg in json.load(open("deki-registry/index.json", encoding="utf-8"))["packages"]:
+              subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", pkg["latest"],
+                              f"https://github.com/{pkg['repo']}.git", f"packages/{pkg['id']}"], check=True)
+          EOF
+      - name: Build the docs
+        if: ${{ !inputs.publish }}
+        run: |
+          tar -xzf archive/DekiEditor-*-linux-x86_64.tar.gz -C archive
+          xvfb-run -a python3 tools/docs/build_docs.py --editor "$PWD/archive/DekiEditor-linux-x86_64/DekiEditor" \
+            --registry ../deki-registry/index.json
+      - name: Build and publish the docs
+        if: ${{ inputs.publish }}
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token || secrets.RELEASE_TOKEN }}
+        run: |
+          # publish_docs.py turns a package's Pages site on with gh.
+          sudo apt-get update -qq && sudo apt-get install -y -qq gh
+          gh auth setup-git
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          tar -xzf archive/DekiEditor-*-linux-x86_64.tar.gz -C archive
+          xvfb-run -a python3 tools/docs/build_docs.py --editor "$PWD/archive/DekiEditor-linux-x86_64/DekiEditor" \
+            --registry ../deki-registry/index.json --publish
+      - name: Editor log on failure
+        if: failure()
+        run: cat ~/.deki-editor/Editor.log ~/.config/DekiEditor/Editor.log 2>/dev/null || true

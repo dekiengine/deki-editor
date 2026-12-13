@@ -88,14 +88,21 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   a restart. Until then no project opens, from the hub, a double-click or
   the command line, and the reason says what to install.
 
-- **The Release button releases the engine and the editor.** Actions →
-  Release → Run workflow takes a branch and a version. Unticked, a dry run:
-  it sets the version, builds and packages Windows, Linux and macOS, builds a
-  new project and the Deki Demo with each archive on a clean machine, and
-  rehearses the release commits, changing nothing. With publish ticked it
-  then puts the branch onto master in deki-engine and deki-editor, commits
-  and tags the version, and publishes the GitHub release. A tag no longer
-  starts a release (`tools/ci/release.py`, docs/releasing.md 4.2 and 4.3).
+- **The Release button releases everything.** Actions → Release → Run
+  workflow takes a branch and a version. Unticked, a dry run: it sets the
+  version, builds and packages Windows, Linux and macOS, builds a new project
+  and the Deki Demo with each archive on a clean machine, builds the docs,
+  and rehearses every release commit, asking GitHub whether each push would
+  go through, changing nothing. With publish ticked it then puts the branch
+  onto the default branch, commits and tags the version in deki-engine,
+  deki-editor and every package with changes since its last release,
+  publishes the GitHub release, lists the new package versions in the
+  registry, moves the demo onto them, updates the website and publishes the
+  docs. A package that cannot be released as it is (no `## Unreleased` in
+  its changelog, a `minEngine` the release would refuse) stops it before
+  anything is pushed, and a publish that stopped half way can be run again.
+  A tag no longer starts a release (`tools/ci/release.py`,
+  docs/releasing.md section 4).
 - **The Package Manager is laid out around what you do in it.** A selected
   package shows its name, what it is for, where it stands (not installed,
   installed, or an update from one version to another) and, right under
