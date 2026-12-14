@@ -774,8 +774,10 @@ deki_add_package_tests(deki-ble TARGET DekiBLETests SOURCES DekiBLE.cpp DekiBLEP
 
 # SDL3Input against SDL's own event queue (the event subsystem only, no
 # window), linked to the SDL3 the editor builds or fetches.
+# SDL3Input asks deki-input whether a text box wants typed text.
 deki_add_package_tests(deki-sdl3-integration TARGET DekiSDL3IntegrationTests
-                       SOURCES SDL3Input.cpp SDL3Gamepad.cpp LIBS ${DEKI_SDL3_TARGET})
+                       SOURCES SDL3Input.cpp SDL3Gamepad.cpp ../deki-input/DekiInput.cpp
+                       DEFINES DEKI_INPUT_EXPORTS LIBS ${DEKI_SDL3_TARGET})
 # A shared SDL3 goes beside the tests as it goes beside the editor: a tree that
 # builds the tests and not DekiEditor had no SDL3.dll in bin/, so the program
 # could not start and listing its tests failed the build. Before the link, so
