@@ -22,6 +22,7 @@ A 9-inch 1024 x 600 touch panel on the ESP32-P4, with 32 MB of PSRAM and Wi-Fi t
 
 ## From Elecrow
 
+- [Product page](https://www.elecrow.com/crowpanel-advanced-9inch-esp32-p4-hmi-ai-display-1024x600-ips-touch-screen-wifi-6-support.html?idd=5)
 - [Wiki](https://www.elecrow.com/wiki/CrowPanel_Advanced_9inch_ESP32-P4_HMI_AI_Display_1024x600_IPS.html)
 - [Examples and schematics](https://github.com/Elecrow-RD/CrowPanel-Advanced-9inch-ESP32-P4-HMI-AI-Display-1024x600-IPS-Touch-Screen)
 
