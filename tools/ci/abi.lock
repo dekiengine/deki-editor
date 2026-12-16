@@ -4,7 +4,7 @@
 # A change below is an ABI break: bump kDekiReflectionAbiVersion in
 # deki-engine/include/deki/interop/ReflectionAbi.h in the same commit and
 # say what changed in deki-engine/CHANGELOG.md.
-abi_version: 25
+abi_version: 26
 
 class Deki::Component (11 virtual)
   ~Component()
@@ -71,7 +71,7 @@ class Deki::IRenderSystem (12 virtual)
   void MarkAllDirty()
   const Rect* GetPresentRects(int32_t* count) const
 
-class Deki::IInputSystem (10 virtual)
+class Deki::IInputSystem (12 virtual)
   ~IInputSystem()
   void Initialize()
   void Shutdown()
@@ -82,6 +82,8 @@ class Deki::IInputSystem (10 virtual)
   void Update()
   bool ShouldExit() const
   void DispatchStick(int stick, float x, float y)
+  void DispatchText(const char* utf8, bool pasted)
+  bool WantsText() const
 
 class Deki::IFileSystem (15 virtual)
   ~IFileSystem()

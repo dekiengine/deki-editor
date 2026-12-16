@@ -312,6 +312,10 @@ public:
     // while playing; key-ups always pass so no key sticks pressed across a
     // focus change or stop.
     void HandlePlayModeKey(uint32_t key, bool down);
+    /// True while a text box in the running game wants text.
+    bool PlayModeWantsText() const;
+    /// Text for it, as UTF-8: typed, or `pasted` from the clipboard.
+    void HandlePlayModeText(const char* utf8, bool pasted);
     /// Where a gamepad's stick points, for the game (DekiInput::GetStick).
     void HandlePlayModeStick(int stick, float x, float y);
 

@@ -63,6 +63,9 @@ private:
     // forward() table in Draw (55 today, with room to grow).
     bool m_PlayKeyDown[64] = {};
 
+    // Sends what was typed or pasted this frame to the game's text box.
+    void ForwardText();
+
     // Previewed screen: "free" (Free Aspect, the panel's size), "aspect:W:H"
     // (the largest screen of that shape in the panel), "res:WxH", or a platform
     // id whose screen is used. Pushed to SceneView every frame.

@@ -199,6 +199,36 @@ PadKeys GamepadKeys()
 }
 }  // namespace
 
+void PlayViewPanel::ForwardText()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    // The system's typing is on only while a widget asks for it each frame.
+    ImGuiContext& context = *ImGui::GetCurrentContext();
+    context.PlatformImeData.WantTextInput = true;
+    if (const ImGuiViewport* viewport = ImGui::GetWindowViewport())
+    {
+        context.PlatformImeData.ViewportId = viewport->ID;
+    }
+
+    // Ctrl, or Cmd on a Mac. With Alt as well it is AltGr, which types.
+    if (io.KeyCtrl && !io.KeyAlt)
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_V, false))
+        {
+            m_App->HandlePlayModeText(ImGui::GetClipboardText(), true);
+        }
+        return;
+    }
+    std::string typed;
+    for (const ImWchar character : io.InputQueueCharacters)
+    {
+        char utf8[5] = {};
+        ImTextCharToUtf8(utf8, character);
+        typed += utf8;
+    }
+    m_App->HandlePlayModeText(typed.c_str(), false);
+}
+
 void PlayViewPanel::Draw()
 {
     if (!isOpen)
@@ -232,6 +262,13 @@ void PlayViewPanel::Draw()
         const bool acceptKeys = m_App->IsPlaying() && ImGui::IsWindowFocused();
         // A key is down while the keyboard or a gamepad holds it.
         const PadKeys padKeys = m_App->IsPlaying() ? GamepadKeys() : PadKeys{};
+        // While a text box in the game wants text, a key that types sends the
+        // character it typed (capitals, accents) instead of itself.
+        const bool typing = acceptKeys && m_App->PlayModeWantsText();
+        if (typing)
+        {
+            ForwardText();
+        }
         // The sticks while the game has the keys; at rest otherwise, so one
         // held when focus leaves does not keep walking.
         for (int stick = 0; stick < 2; ++stick)
@@ -246,7 +283,9 @@ void PlayViewPanel::Draw()
             {
                 return;  // a key past the table's room is not forwarded
             }
-            const bool down = acceptKeys && (ImGui::IsKeyDown(imguiKey) || padKeys.Has(dekiKey));
+            const bool types = dekiKey >= Deki::InputKeys::Space && dekiKey < 127;
+            const bool down =
+                acceptKeys && ((ImGui::IsKeyDown(imguiKey) && !(typing && types)) || padKeys.Has(dekiKey));
             if (down != m_PlayKeyDown[slot])
             {
                 m_PlayKeyDown[slot] = down;

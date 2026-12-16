@@ -4,6 +4,14 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+- **The Play view types into a game's text boxes.** While a text box in the
+  running game has the focus, capitals, symbols and accented letters reach it
+  as typed, and Ctrl+V (Cmd+V on a Mac) pastes. The editor's own shortcuts
+  wait meanwhile, as in any text field.
+
 ## 0.60.0 - 2026-12-13
 
 ### Added

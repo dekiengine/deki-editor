@@ -1104,6 +1104,20 @@ void EditorApp::HandlePlayModeKey(uint32_t key, bool down)
     }
 }
 
+bool EditorApp::PlayModeWantsText() const
+{
+    auto* inputSystem = Deki::Engine::GetInstance().GetInputSystem();
+    return m_PlayModeState == PlayModeState::Playing && inputSystem && inputSystem->WantsText();
+}
+
+void EditorApp::HandlePlayModeText(const char* utf8, bool pasted)
+{
+    if (utf8 && *utf8 && PlayModeWantsText())
+    {
+        Deki::Engine::GetInstance().GetInputSystem()->DispatchText(utf8, pasted);
+    }
+}
+
 void EditorApp::HandlePlayModeStick(int stick, float x, float y)
 {
     if (m_PlayModeState != PlayModeState::Playing)
