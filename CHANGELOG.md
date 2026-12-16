@@ -9,8 +9,9 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ### Added
 - **The Play view types into a game's text boxes.** While a text box in the
   running game has the focus, capitals, symbols and accented letters reach it
-  as typed, and Ctrl+V (Cmd+V on a Mac) pastes. The editor's own shortcuts
-  wait meanwhile, as in any text field.
+  as typed, and Ctrl+V (Cmd+V on a Mac) pastes. Backspace and Delete go on
+  deleting while held. The editor's own shortcuts wait meanwhile, as in any
+  text field.
 
 ## 0.60.0 - 2026-12-13
 

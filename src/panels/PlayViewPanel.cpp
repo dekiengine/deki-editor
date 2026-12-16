@@ -197,6 +197,9 @@ PadKeys GamepadKeys()
     }
     return keys;
 }
+
+// deki-input's Keys::Delete, which Deki::InputKeys does not have.
+constexpr uint32_t kDeleteKey = 127;
 }  // namespace
 
 void PlayViewPanel::ForwardText()
@@ -291,6 +294,13 @@ void PlayViewPanel::Draw()
                 m_PlayKeyDown[slot] = down;
                 m_App->HandlePlayModeKey(dekiKey, down);
             }
+            else if (down && typing && (dekiKey == Deki::InputKeys::Backspace || dekiKey == kDeleteKey) &&
+                     ImGui::IsKeyPressed(imguiKey, true))
+            {
+                // Held in a text box, it goes on deleting, as the system's
+                // key repeat does in a desktop build.
+                m_App->HandlePlayModeKey(dekiKey, true);
+            }
             ++slot;
         };
 
@@ -310,7 +320,7 @@ void PlayViewPanel::Draw()
         // moves focus between widgets, and a key that types a character is
         // that character, so a text field or spinbox can be typed into.
         forward(ImGuiKey_Tab, 9);
-        forward(ImGuiKey_Delete, 127);
+        forward(ImGuiKey_Delete, kDeleteKey);
         for (int i = 0; i < 10; ++i)  // ImGuiKey_0..9 are contiguous, like '0'..'9'
         {
             forward(static_cast<ImGuiKey>(ImGuiKey_0 + i), '0' + static_cast<uint32_t>(i));
