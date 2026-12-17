@@ -1602,6 +1602,89 @@ void RegisterBuildTools(McpToolRegistry& registry, EditorApp* editor)
           } });
 
     registry.Register(
+        { "device_touch",
+          "Touch a connected board's screen as a finger would, for trying its interface from here: a tap at (x, y), or "
+          "a drag from there to (to_x, to_y), in its screen's pixels (as in a device_screenshot). Returns once the "
+          "touch is over; with `wait` false as soon as it starts, to measure meanwhile (device_profile, "
+          "device_stats). It does what the same touch by hand would: on a game that controls real things, real things "
+          "move.",
+          { { "type", "object" },
+            { "properties",
+              { { "x", { { "type", "integer" }, { "description", "Pixels from the screen's left" } } },
+                { "y", { { "type", "integer" }, { "description", "Pixels from its top" } } },
+                { "to_x", { { "type", "integer" }, { "description", "Where a drag ends; leave out for a tap" } } },
+                { "to_y", { { "type", "integer" }, { "description", "Where a drag ends; leave out for a tap" } } },
+                { "ms",
+                  { { "type", "integer" },
+                    { "description", "How long it takes there (default 60 for a tap, 400 for a drag; up to 20000)" } } },
+                { "times",
+                  { { "type", "integer" },
+                    { "description", "Drags there and back by turns this many times (default 1, up to 100)" } } },
+                { "wait", { { "type", "boolean" }, { "description", "Wait until it is over (default true)" } } },
+                { "port",
+                  { { "type", "string" },
+                    { "description", "Serial port (COM3, /dev/ttyACM0); default: the only one there is" } } } } },
+            { "required", nlohmann::json::array({ "x", "y" }) } },
+          [](const nlohmann::json& args) -> nlohmann::json
+          {
+              const std::string port = BoardPort(args);
+              if (!args.contains("x") || !args.contains("y"))
+              {
+                  throw std::runtime_error("device_touch needs x and y");
+              }
+              DeviceTouch touch;
+              touch.x = args["x"].get<int>();
+              touch.y = args["y"].get<int>();
+              touch.toX = args.value("to_x", touch.x);
+              touch.toY = args.value("to_y", touch.y);
+              const bool drag = touch.toX != touch.x || touch.toY != touch.y;
+              touch.ms = std::clamp(args.value("ms", drag ? 400 : 60), 1, 20000);
+              touch.times = std::clamp(args.value("times", 1), 1, 100);
+              const bool wait = args.value("wait", true);
+              struct Job
+              {
+                  std::mutex mutex;
+                  bool done = false;
+                  bool ok = false;
+                  int lastsMs = 0;
+                  std::string error;
+              };
+              auto job = std::make_shared<Job>();
+              std::thread(
+                  [job, port, touch, wait]()
+                  {
+                      std::string error;
+                      int lastsMs = 0;
+                      const bool ok = TouchDevice(port, 5000, touch, lastsMs, error);
+                      if (ok && wait)
+                      {
+                          std::this_thread::sleep_for(std::chrono::milliseconds(lastsMs));
+                      }
+                      std::lock_guard<std::mutex> lock(job->mutex);
+                      job->ok = ok;
+                      job->lastsMs = lastsMs;
+                      job->error = error;
+                      job->done = true;
+                  })
+                  .detach();
+              McpCompletion::Defer(
+                  [job, port]() -> std::optional<nlohmann::json>
+                  {
+                      std::lock_guard<std::mutex> lock(job->mutex);
+                      if (!job->done)
+                      {
+                          return std::nullopt;
+                      }
+                      if (!job->ok)
+                      {
+                          throw std::runtime_error(job->error);
+                      }
+                      return nlohmann::json{ { "port", port }, { "touched", true }, { "lastsMs", job->lastsMs } };
+                  });
+              return { { "status", "touching" }, { "port", port } };
+          } });
+
+    registry.Register(
         { "device_stats",
           "Frame statistics from a connected board, averaged over the last second: fps, frameMs, and the engine's "
           "split of a frame (updateMs, renderMs, presentMs, whole milliseconds averaged), the slowest frame of "

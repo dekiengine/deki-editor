@@ -142,6 +142,7 @@ The editor's MCP tools return the same data as JSON.
 | `device_memory` | `DEKI:MEMORY`, grouped into categories |
 | `memory_report` | The Memory panel's **Scene** or Play mode figures |
 | `device_screenshot` | The frame a device is showing, as a PNG |
+| `device_touch` | Nothing: it taps or drags on the device's screen, so the others can measure what that does |
 | `frame_timing` | Where the editor's own frame time goes |
 
 ## What the engine decides at boot

@@ -624,4 +624,47 @@ bool QueryDeviceMemory(const std::string& port, int timeoutMs, MemoryReport& rep
     return ParseMemoryReport(received, report, error);
 }
 
+std::string TouchRequest(const DeviceTouch& touch)
+{
+    std::ostringstream line;
+    line << "\nDEKI:TOUCH " << touch.x << ' ' << touch.y << ' ' << touch.toX << ' ' << touch.toY << ' ' << touch.ms
+         << ' ' << touch.times << '\n';
+    return line.str();
+}
+
+bool ParseTouchAnswer(const std::string& received, int& lastsMs, std::string& error)
+{
+    static const std::string kOk = "DEKI:TOUCH:OK ";
+    static const std::string kError = "DEKI:TOUCH:ERROR ";
+    if (const size_t at = received.rfind(kOk); at != std::string::npos)
+    {
+        lastsMs = std::atoi(received.c_str() + at + kOk.size());
+        return true;
+    }
+    if (const size_t at = received.rfind(kError); at != std::string::npos)
+    {
+        const size_t start = at + kError.size();
+        error = "the board could not: " + received.substr(start, received.find_first_of("\r\n", start) - start);
+        return false;
+    }
+    error = "the board did not answer. Its firmware may be older than touches from the editor (flash it again), or it "
+            "is not running";
+    return false;
+}
+
+bool TouchDevice(const std::string& port, int timeoutMs, const DeviceTouch& touch, int& lastsMs, std::string& error)
+{
+    std::string received;
+    auto finished = [](const std::string& text)
+    {
+        const size_t at = text.rfind("DEKI:TOUCH:");
+        return at != std::string::npos && text.find('\n', at) != std::string::npos;
+    };
+    if (!SerialExchange(port, TouchRequest(touch), finished, timeoutMs, received, error))
+    {
+        return false;
+    }
+    return ParseTouchAnswer(received, lastsMs, error);
+}
+
 }  // namespace DekiEditor

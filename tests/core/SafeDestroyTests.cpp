@@ -316,6 +316,121 @@ TEST(SafeDestroy, AnObjectFreedWhileItsComponentIsQueuedFreesItOnce)
     EXPECT_EQ(scene.GetObjects().size(), 1u);
 }
 
+namespace
+{
+// Runs `onTick` from its RuntimeUpdate.
+class Ticker : public Deki::Component
+{
+public:
+    static const Deki::ComponentTypeInfo kInfo;
+    Ticker() { SetTypeInfo(&kInfo); }
+    bool NeedsRuntimeUpdate() const override { return true; }
+    void RuntimeUpdate(float) override
+    {
+        ++ticks;
+        if (onTick)
+        {
+            auto run = std::move(onTick);
+            onTick = nullptr;
+            run();
+        }
+    }
+    int ticks = 0;
+    std::function<void()> onTick;
+};
+const Deki::ComponentTypeInfo Ticker::kInfo = Deki::MakeHandWrittenTypeInfo<Ticker>(/*declaresUpdate=*/false);
+
+void Tick(Deki::Scene& scene)
+{
+    Deki::Engine::GetInstance().GetLifecycleManager()->ProcessRuntimeUpdate(&scene, 0.01f);
+}
+}  // namespace
+
+// The components to update each frame are listed once and kept: what comes,
+// goes and moves must still be seen.
+TEST(RuntimeUpdates, FollowTheObjectsThatComeGoAndMove)
+{
+    Deki::Scene scene;
+    Deki::Object* parent = scene.CreateDekiObject("Parent");
+    Ticker* first = parent->AddComponent<Ticker>();
+    Tick(scene);
+    Tick(scene);
+    EXPECT_EQ(first->ticks, 2);
+
+    // One added deep in the tree, by the parent
+    auto* child = new Deki::Object("Child");
+    Ticker* second = child->AddComponent<Ticker>();
+    parent->AddChild(child);
+    Tick(scene);
+    EXPECT_EQ(first->ticks, 3);
+    EXPECT_EQ(second->ticks, 1);
+
+    // Off the tree it rests, back on it goes on
+    parent->RemoveChild(child);
+    Tick(scene);
+    EXPECT_EQ(second->ticks, 1);
+    parent->AddChild(child);
+    Tick(scene);
+    EXPECT_EQ(second->ticks, 2);
+
+    // Switched off, it is still updated, as it always was
+    child->SetActive(false);
+    Tick(scene);
+    EXPECT_EQ(second->ticks, 3);
+
+    child->RemoveComponent(second);
+    Tick(scene);
+    EXPECT_EQ(first->ticks, 7);
+
+    // Another scene has its own
+    Deki::Scene other;
+    Ticker* elsewhere = other.CreateDekiObject("Elsewhere")->AddComponent<Ticker>();
+    Tick(other);
+    EXPECT_EQ(elsewhere->ticks, 1);
+    EXPECT_EQ(first->ticks, 7);
+}
+
+TEST(RuntimeUpdates, OneThatEndsAnotherDuringTheWalkStopsIt)
+{
+    Deki::Scene scene;
+    Ticker* killer = scene.CreateDekiObject("Killer")->AddComponent<Ticker>();
+    Deki::Object* parent = scene.CreateDekiObject("Parent");
+    auto* child = new Deki::Object("Child");
+    parent->AddChild(child);
+    Ticker* destroyed = child->AddComponent<Ticker>();
+    Deki::Object* kept = scene.CreateDekiObject("Kept");
+    Ticker* removed = kept->AddComponent<Ticker>();
+    Ticker* last = kept->AddComponent<Ticker>();
+    // Freed at once, not through the scene
+    auto* loose = new Deki::Object("Loose");
+    kept->AddChild(loose);
+    loose->AddComponent<Ticker>();
+    Tick(scene);
+    ASSERT_EQ(destroyed->ticks, 1);
+
+    int destroyedTicks = -1;
+    int removedTicks = -1;
+    killer->onTick = [&]
+    {
+        // Its parent goes, and it with it
+        scene.DestroyDekiObject(parent);
+        kept->RemoveComponent(removed);
+        delete loose;
+    };
+    last->onTick = [&]
+    {
+        destroyedTicks = destroyed->ticks;
+        removedTicks = removed->ticks;
+    };
+    Tick(scene);
+    EXPECT_EQ(destroyedTicks, 1);
+    EXPECT_EQ(removedTicks, 1);
+    EXPECT_EQ(last->ticks, 2);
+    Tick(scene);
+    EXPECT_EQ(killer->ticks, 3);
+    EXPECT_EQ(last->ticks, 3);
+}
+
 TEST(SafeDestroy, AComponentAddedToARunningSceneGetsItsLifecycle)
 {
     Deki::Scene scene;

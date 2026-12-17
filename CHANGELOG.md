@@ -7,6 +7,11 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 ## Unreleased
 
 ### Added
+- **Touch a connected board's screen from the editor's tools.**
+  `device_touch` plays a tap or a drag on it as a finger would, once or there
+  and back many times, so an interface can be tried and its scrolling measured
+  on the real hardware from the computer. The board's firmware has to be built
+  with this version.
 - **The Play view types into a game's text boxes.** While a text box in the
   running game has the focus, capitals, symbols and accented letters reach it
   as typed, and Ctrl+V (Cmd+V on a Mac) pastes. Backspace and Delete go on

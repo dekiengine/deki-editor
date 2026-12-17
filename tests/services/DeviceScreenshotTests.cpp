@@ -526,3 +526,18 @@ TEST(DeviceProfile, AReportCutShortOrMissingSaysSo)
     EXPECT_FALSE(ParseDeviceProfile("DEKI:PROFILE frames=3\nDEKI:PROFILE:ITEM Changes draws=1\n", p, error));
     EXPECT_NE(error.find("cut short"), std::string::npos);
 }
+
+// What device_touch asks a board for, and what it makes of the answer.
+TEST(DeviceTouch, AsksAndReadsTheAnswer)
+{
+    EXPECT_EQ(TouchRequest({ .x = 10, .y = 20, .toX = 30, .toY = 40, .ms = 500, .times = 3 }),
+              "\nDEKI:TOUCH 10 20 30 40 500 3\n");
+    int lasts = 0;
+    std::string error;
+    EXPECT_TRUE(ParseTouchAnswer("I (12) log\r\nDEKI:TOUCH:OK 1170\r\n", lasts, error));
+    EXPECT_EQ(lasts, 1170);
+    EXPECT_FALSE(ParseTouchAnswer("DEKI:TOUCH:ERROR this game takes no touches\r\n", lasts, error));
+    EXPECT_EQ(error, "the board could not: this game takes no touches");
+    EXPECT_FALSE(ParseTouchAnswer("I (12) log\r\n", lasts, error));
+    EXPECT_NE(error.find("did not answer"), std::string::npos);
+}

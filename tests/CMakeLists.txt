@@ -568,6 +568,12 @@ deki_add_package_tests(deki-tiledmapeditor-integration TARGET DekiTiledMapTests
 # keeps the tween components and their codegen out of this target.
 deki_add_package_tests(deki-tween TARGET DekiTweenTests SOURCES Easing.cpp)
 
+deki_add_package_tests(deki-camera TARGET DekiCameraTests SOURCES Camera.cpp)
+
+# Codes made, then read back from squares and from pictures of them.
+deki_add_package_tests(deki-qr TARGET DekiQrTests
+                       SOURCES QrCode.cpp QrLayout.cpp QrMake.cpp QrRead.cpp QrWifi.cpp ReedSolomon.cpp)
+
 # Which tufts stand is a free function in one .cpp, the sums of grass.shader
 # done on the CPU; the component that draws them stays out of this target.
 deki_add_package_tests(deki-grass TARGET DekiGrassTests SOURCES GrassStand.cpp)
@@ -701,10 +707,11 @@ deki_add_package_tests(deki-http TARGET DekiHttpTests
 # the engine's HostFileSystem, tested in core/HostFileSystemTests.cpp.
 
 # The ESP-IDF builder's validation and generated files, which need the editor
-# library but not ESP-IDF, and F:/ read out of the game's file image.
+# library but not ESP-IDF, F:/ read out of the game's file image, and the camera
+# sensor against a fake bus.
 deki_add_package_tests(deki-esp32-integration TARGET DekiESP32IntegrationTests NEEDS_EDITOR
                        SOURCES editor/ESPIDFBuilder.cpp editor/ESPIDFToolchain.cpp editor/ESPIDFInstaller.cpp
-                               ESP32FileSystem.cpp ESP32ProjectSettings.cpp)
+                               ESP32FileSystem.cpp ESP32ProjectSettings.cpp camera/Sc2336.cpp)
 
 # The ELF reader that checks a Tactility device app's imports before it goes
 # to a device.

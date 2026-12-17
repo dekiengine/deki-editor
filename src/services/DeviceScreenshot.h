@@ -57,4 +57,23 @@ bool QueryDeviceStats(const std::string& port, int timeoutMs, std::map<std::stri
 /// the main thread.
 bool QueryDeviceMemory(const std::string& port, int timeoutMs, MemoryReport& report, std::string& error);
 
+/// A tap or a drag on a board's screen, in its pixels (ESP32ScreenCapture.h
+/// has the protocol). From x, y to toX, toY in `ms`; `times` there and back by
+/// turns.
+struct DeviceTouch
+{
+    int x = 0, y = 0;
+    int toX = 0, toY = 0;
+    int ms = 60;
+    int times = 1;
+};
+
+/// The line asking for it, and what the board answered: how long it takes.
+std::string TouchRequest(const DeviceTouch& touch);
+bool ParseTouchAnswer(const std::string& received, int& lastsMs, std::string& error);
+
+/// Has the board on `port` play it; returns once it has started. Blocks: call
+/// it off the main thread.
+bool TouchDevice(const std::string& port, int timeoutMs, const DeviceTouch& touch, int& lastsMs, std::string& error);
+
 }  // namespace DekiEditor
