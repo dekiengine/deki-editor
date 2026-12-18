@@ -206,14 +206,17 @@ jobs:
           fi
           cp "$src/editor/ESPIDFToolchain.cpp" esp-idf-toolchain.cpp
 
-      # As the tests job: out of the repository-named workspace.
+      # As the tests job: out of the repository-named workspace. The package
+      # goes beside the editor, not in its packages folder: the editor's build
+      # would make test targets of it there, without the packages they need.
       - name: Move out of the repository-named workspace
         id: moved
         run: |
           echo "deps=${{ hashFiles('deki-editor/CMakeLists.txt', 'deki-editor/tests/CMakeLists.txt') }}" >> "$GITHUB_OUTPUT"
           root="$RUNNER_TEMP/w"
           mkdir -p "$root"
-          mv deki-editor packages "$root/"
+          mv deki-editor "$root/"
+          mv packages "$root/under-test"
           echo "ROOT=$root" >> "$GITHUB_ENV"
           echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
 
@@ -273,7 +276,7 @@ jobs:
 
       - name: Build firmware for ${{ inputs.boards }}
         env:
-          PACKAGE_UNDER_TEST: ${{ runner.temp }}/w/packages/${{ inputs.package }}
+          PACKAGE_UNDER_TEST: ${{ runner.temp }}/w/under-test/${{ inputs.package }}
           INSTALL_ESP_IDF: ${{ steps.idf.outputs.cache-hit != 'true' && '1' || '0' }}
           IDF_CCACHE_ENABLE: "1"
           CCACHE_MAXSIZE: 1G
