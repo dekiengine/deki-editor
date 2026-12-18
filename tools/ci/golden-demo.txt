@@ -14,37 +14,40 @@
 #   DekiEditor --render-scenes --platform <board> <deki-demo> > render.txt
 #   python tools/ci/check_golden.py render.txt tools/ci/golden-demo.txt \
 #       --record --reason "what changed and why"
-# recorded: 2026-11-13 - 0.40: a scaled sprite reads the source pixel under each drawn pixel's middle; the widgets scene is drawn at 4x here
+# recorded: 2026-12-18 - 0.60.1: deki-demo's credits scene (6c9ef69) and the menu's Credits entry
 
 # config: renderer=standard2d mode=buffer size=1280x720 format=RGB565 frames=60
+5071ecb6d9fcd0d0  scenes/credits.scene
 1ed68466ab4b7a2a  scenes/effects.scene
 bb1455baf19dc3c4  scenes/gps.scene
 fcf35d52e10eb718  scenes/keyboard.scene
 deef2d9e7e76826a  scenes/logic.scene
 08e8053baeb2bf7a  scenes/lora.scene
 7faf7cefa2cea89f  scenes/meadow.scene
-29f92e27298de197  scenes/menu.scene
+384646e3a51293f0  scenes/menu.scene
 3effdb11027fa503  scenes/trackball.scene
 537a4cbe18c5a96e  scenes/widgets.scene
 
 # config: renderer=standard2d mode=buffer size=320x240 format=RGB565 frames=60
+52cbb6857e307998  scenes/credits.scene
 36eaad6dbffdb62e  scenes/effects.scene
 33349fd4192f25bc  scenes/gps.scene
 1f8ead3b88ceee08  scenes/keyboard.scene
 b60c3d488a9b1432  scenes/logic.scene
 99fab30a650c48a2  scenes/lora.scene
 ccbec98302d761c3  scenes/meadow.scene
-aed9729cfc37a9bd  scenes/menu.scene
+f2f98330c22f2182  scenes/menu.scene
 dd1f4db3fe09859f  scenes/trackball.scene
 e0b4da41b21eb5ca  scenes/widgets.scene
 
 # config: renderer=standard2d mode=buffer size=536x240 format=RGB565 frames=60
+598c055534e59c78  scenes/credits.scene
 5c4aac06c7bc83ee  scenes/effects.scene
 bdea469ad32c86fc  scenes/gps.scene
 fcf0794caedc13e8  scenes/keyboard.scene
 172a62fff826e552  scenes/logic.scene
 857aabbe1a28d6e2  scenes/lora.scene
 b325f876f4e42a01  scenes/meadow.scene
-83fd69add65af91d  scenes/menu.scene
+b4a054325f5fb422  scenes/menu.scene
 75ffec12600b275f  scenes/trackball.scene
 bdc9fe5796b980ea  scenes/widgets.scene
