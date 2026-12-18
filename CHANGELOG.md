@@ -4,6 +4,35 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### In the packages
+Released with this editor; each package's changelog has the details.
+- **`deki-esp32-integration` 0.60.1:** the LilyGO boards build again. With
+  0.60.0 the T-Deck, T-Deck Plus and T-Display S3 AMOLED stopped with
+  `'CONFIG_ESP_CONSOLE_UART_BAUDRATE' was not declared`: after a screenshot,
+  the code set the console's UART rate back also on a board whose console is
+  on USB, which has no such setting.
+- **`deki-sdl3-integration`, `deki-2d` and `deki-input` 0.60.1:** typing in a
+  text box on a desktop gives the letters typed. Shift typed nothing, letters
+  past English were dropped and an input method could not type Japanese,
+  Chinese or Korean. `deki-2d` and `deki-sdl3-integration` need
+  `deki-input` 0.60.1.
+- **`deki-rendering` and `deki-anbernic-boards` 0.60.1:** examples and hints
+  show the device at `192.168.1.50`.
+
+### Changed
+- **CI builds firmware for the boards.** A change to `deki-esp32-integration`
+  or a board package builds a new project's firmware for its boards, one
+  with its console on USB and one on a UART (`package-tests.yml`, `boards`;
+  `tools/ci/build-boards.sh`), and a release does not publish until every
+  ESP-IDF board's firmware builds (its Board firmware job). The board builds
+  ran only at night, and 0.60.0 went out with the LilyGO boards failing.
+- **The new-project checks put every package at master**, also when one only
+  builds with another's new code: adding them one by one, `deki-2d` went in
+  before the `deki-input` it calls, its rebuild failed, and the check
+  stopped there (`tools/ci/add-packages.sh`).
+
 ## 0.60.0 - 2026-12-13
 
 ### Added
