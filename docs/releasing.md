@@ -203,7 +203,8 @@ checks it:
 
 1. **The code (4.1 to 4.4).** In deki-engine, deki-editor (its submodule on
    the engine's release commit) and every package in the registry with
-   commits since its last tag, it puts the branch onto the default branch
+   commits since its last tag (one that only changes `.github`, its CI, does
+   not count), it puts the branch onto the default branch
    (`master`, or `main` for some packages; fast-forward only). It sets the
    version: the engine's and editor's `project()`, and in each package's
    `CHANGELOG.md`, `## Unreleased` becomes `## X.Y.Z` (no date for packages).
