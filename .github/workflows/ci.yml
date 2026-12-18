@@ -822,11 +822,26 @@ jobs:
           export LD_LIBRARY_PATH="$PWD/build/lib:$PWD/build/bin"
           xvfb-run -a ./build/bin/DekiEditor --build-code ci/deki-demo
           xvfb-run -a ./build/bin/DekiEditor --verify-scenes ci/deki-demo
+          # Every board, then the verdict: a change to the demo differs on all
+          # of them, and re-recording needs each board's render (the renders
+          # are kept as an artifact when one differs).
+          differs=""
           for board in $(ls ci/deki-demo/platforms); do
             echo "=== $board"
             xvfb-run -a ./build/bin/DekiEditor --render-scenes --platform "$board" ci/deki-demo | tee "render-$board.txt"
-            python3 tools/ci/check_golden.py "render-$board.txt" tools/ci/golden-demo.txt
+            python3 tools/ci/check_golden.py "render-$board.txt" tools/ci/golden-demo.txt || differs="$differs $board"
           done
+          if [ -n "$differs" ]; then
+            echo "::error::Renders differ from tools/ci/golden-demo.txt on:$differs"
+            exit 1
+          fi
+      - name: Renders, to re-record
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: demo-renders
+          path: render-*.txt
+          retention-days: 7
       - name: Editor log on failure
         if: failure()
         run: cat ~/.deki-editor/Editor.log ~/.config/DekiEditor/Editor.log 2>/dev/null || true
