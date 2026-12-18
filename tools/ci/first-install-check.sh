@@ -90,6 +90,7 @@ if [[ -z "${DISPLAY:-}" ]]; then
 fi
 
 failed=""
+here="$(cd "$(dirname "$0")" && pwd)"
 invoke() {
     if "${run[@]}" "$editor" "$@"; then
         echo "    $1: ok"
@@ -104,16 +105,9 @@ project="$projects/first-project"
 {
     invoke --new-project first-project "$projects" &&
     if [[ "$master" == "1" ]]; then
-        # The package names: the keys of the manifest's "packages" object,
-        # read without Python, which a clean machine need not have.
-        names="$(awk '/^  "packages": \{/ { inside = 1; next }
-                      inside && /^  [}]/ { inside = 0 }
-                      inside && match($0, /^    "[^"]+"/) { print substr($0, 6, RLENGTH - 6) }' \
-                     "$project/deki-packages.json")"
-        for name in $names; do
-            invoke --packages-add "$name" --version branch:master "$project" || break
-        done
-        [[ -z "$failed" ]]
+        # Each at master, without Python, which a clean machine need not have.
+        bash "$here/add-packages.sh" master "$project" -- "${run[@]}" "$editor" ||
+            { failed="A package of the new project did not go in at master."; false; }
     fi &&
     invoke --build-code "$project" &&
     if [[ "$firmware" == "1" ]]; then

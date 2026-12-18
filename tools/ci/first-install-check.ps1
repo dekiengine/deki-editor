@@ -82,6 +82,21 @@ try {
         Write-Host "    $($EditorArgs[0]): ok"
     }
 
+    # Adding a package rebuilds the project, which fails while a package it
+    # needs is still the released one (deki-2d's new code before the deki-input
+    # it calls; tools/ci/add-packages.sh). Only a package that did not go in
+    # fails here: --build-code below checks that they work together.
+    function Add-Package([string]$Name, [string]$Branch) {
+        $line = (@('--packages-add', $Name, '--version', "branch:$Branch", $project) | ForEach-Object { "`"$_`"" }) -join ' '
+        $out = Join-Path $root "packages-add-$Name.txt"
+        Start-Process -FilePath $editor.FullName -ArgumentList $line -NoNewWindow -Wait -RedirectStandardOutput $out | Out-Null
+        Get-Content $out | Write-Host
+        if (-not (Select-String -Path $out -Pattern "^Installed $([regex]::Escape($Name)) @ branch:" -Quiet)) {
+            throw "$Name did not go in at branch:$Branch."
+        }
+        Write-Host "    --packages-add ${Name}: ok"
+    }
+
     Write-Host "==> First install from $(Split-Path -Leaf $Archive) (only git on PATH; no CMake or Python)"
     $project = Join-Path $projects 'first-project'
     Invoke-Editor @('--new-project', 'first-project', $projects)
@@ -99,7 +114,7 @@ try {
                     $branch = 'master'
                 }
             }
-            Invoke-Editor @('--packages-add', $name, '--version', "branch:$branch", $project)
+            Add-Package $name $branch
         }
     }
     Invoke-Editor @('--build-code', $project)

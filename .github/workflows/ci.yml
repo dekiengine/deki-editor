@@ -511,9 +511,7 @@ jobs:
           ./build/bin/DekiEditor.exe --new-project ci-smoke "$parent"
           # The packages at their master, which this editor is tested with (and
           # released with); the registry still has the last release's.
-          for p in $(python -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/ci-smoke/deki-packages.json"); do
-            ./build/bin/DekiEditor.exe --packages-add "$p" --version branch:master "$parent/ci-smoke"
-          done
+          bash tools/ci/add-packages.sh master "$parent/ci-smoke" -- ./build/bin/DekiEditor.exe
           ./build/bin/DekiEditor.exe --build-code "$parent/ci-smoke"
           # The game as a program, as Desktop builds it: a new project leaves
           # most components out, which is what broke 0.30.0.
@@ -608,9 +606,7 @@ jobs:
           xvfb-run -a ./build/bin/DekiEditor --new-project ci-smoke "$parent"
           # The packages at their master, which this editor is tested with (and
           # released with); the registry still has the last release's.
-          for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/ci-smoke/deki-packages.json"); do
-            xvfb-run -a ./build/bin/DekiEditor --packages-add "$p" --version branch:master "$parent/ci-smoke"
-          done
+          bash "$GITHUB_WORKSPACE/tools/ci/add-packages.sh" master "$parent/ci-smoke" -- xvfb-run -a ./build/bin/DekiEditor
           xvfb-run -a ./build/bin/DekiEditor --build-code "$parent/ci-smoke"
           # The game as a program, as Desktop builds it: a new project leaves
           # most components out, which is what broke 0.30.0.
@@ -652,9 +648,7 @@ jobs:
           ./build/bin/DekiEditor --new-project ci-smoke "$parent"
           # The packages at their master, which this editor is tested with (and
           # released with); the registry still has the last release's.
-          for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/ci-smoke/deki-packages.json"); do
-            ./build/bin/DekiEditor --packages-add "$p" --version branch:master "$parent/ci-smoke"
-          done
+          bash "$GITHUB_WORKSPACE/tools/ci/add-packages.sh" master "$parent/ci-smoke" -- ./build/bin/DekiEditor
           ./build/bin/DekiEditor --build-code "$parent/ci-smoke"
           # The game as a program, as Desktop builds it: a new project leaves
           # most components out, which is what broke 0.30.0.
@@ -753,6 +747,10 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
+      # For tools/ci/add-packages.sh only; the editor never sees the checkout.
+      - uses: actions/checkout@v7
+        with:
+          submodules: false
       - uses: actions/download-artifact@v8
         with:
           name: package-macos
@@ -770,9 +768,7 @@ jobs:
           export PATH=/usr/bin:/bin
           "$editor" --new-project fresh "$parent"
           # The packages as they are about to be released.
-          for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            "$editor" --packages-add "$p" --version branch:master "$parent/fresh"
-          done
+          bash "$GITHUB_WORKSPACE/tools/ci/add-packages.sh" master "$parent/fresh" -- "$editor"
           "$editor" --build-code "$parent/fresh"
           "$editor" --build-firmware --platform native_simulator "$parent/fresh"
           "$editor" --verify-scenes "$parent/fresh"

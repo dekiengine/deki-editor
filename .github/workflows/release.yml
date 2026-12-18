@@ -3,7 +3,8 @@
 # Linux and macOS from the branch with the version set (tools/ci/release.py
 # stamp), packages them with the bundled toolchain (tools/package-*.{ps1,sh}),
 # builds a new project and the Deki Demo with each archive on a clean
-# machine, builds the docs, and only then, with "publish" ticked:
+# machine, builds every ESP-IDF board's firmware, builds the docs, and only
+# then, with "publish" ticked:
 #   - puts the branch onto the default branch, commits and tags the version
 #     in deki-engine, deki-editor and every package with changes since its
 #     last release (tools/ci/release.py publish);
@@ -346,21 +347,17 @@ jobs:
       run:
         shell: bash -e {0}
     steps:
+      # For tools/ci/add-packages.sh only; the editor never sees the checkout.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          submodules: false
       - uses: actions/download-artifact@v8
         with:
           name: release-linux
           path: archive
       - name: Unpack, new project, build
         run: |
-          # PACKAGES_BRANCH where the package has that branch, else master.
-          packages_branch_of() {
-            if [ "$PACKAGES_BRANCH" != "master" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
-                 "https://api.github.com/repos/dekiengine/$1/branches/$PACKAGES_BRANCH"; then
-              echo "$PACKAGES_BRANCH"
-            else
-              echo master
-            fi
-          }
           cd archive
           tar -xzf DekiEditor-*-linux-x86_64.tar.gz
           editor="$PWD/DekiEditor-linux-x86_64/DekiEditor"
@@ -370,9 +367,7 @@ jobs:
           # The packages as they are about to be released: each one the new
           # project has, at its master (pushed before the editor is tagged;
           # docs/releasing.md). The registry still has the last release's.
-          for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            xvfb-run -a "$editor" --packages-add "$p" --version "branch:$(packages_branch_of "$p")" "$parent/fresh"
-          done
+          bash "$GITHUB_WORKSPACE/tools/ci/add-packages.sh" "$PACKAGES_BRANCH" "$parent/fresh" -- xvfb-run -a "$editor"
           xvfb-run -a "$editor" --build-code "$parent/fresh"
           xvfb-run -a "$editor" --build-firmware --platform native_simulator "$parent/fresh"
       - name: Editor log on failure
@@ -399,15 +394,6 @@ jobs:
       - name: Unpack, new project, build
         run: |
           set -e
-          # PACKAGES_BRANCH where the package has that branch, else master.
-          packages_branch_of() {
-            if [ "$PACKAGES_BRANCH" != "master" ] && curl -fsS -o /dev/null -H "Authorization: Bearer $GH_TOKEN" \
-                 "https://api.github.com/repos/dekiengine/$1/branches/$PACKAGES_BRANCH"; then
-              echo "$PACKAGES_BRANCH"
-            else
-              echo master
-            fi
-          }
           cd archive
           tar -xzf DekiEditor-*-macos-arm64.tar.gz
           editor="$PWD/DekiEditor-macos-arm64/DekiEditor"
@@ -418,9 +404,7 @@ jobs:
           export PATH=/usr/bin:/bin
           "$editor" --new-project fresh "$parent"
           # The packages as they are about to be released.
-          for p in $(python3 -c "import json, sys; print(' '.join(json.load(open(sys.argv[1]))['packages']))" "$parent/fresh/deki-packages.json"); do
-            "$editor" --packages-add "$p" --version "branch:$(packages_branch_of "$p")" "$parent/fresh"
-          done
+          bash "$GITHUB_WORKSPACE/tools/ci/add-packages.sh" "$PACKAGES_BRANCH" "$parent/fresh" -- "$editor"
           "$editor" --build-code "$parent/fresh"
           "$editor" --build-firmware --platform native_simulator "$parent/fresh"
           "$editor" --verify-scenes "$parent/fresh"
@@ -428,6 +412,72 @@ jobs:
       - name: Editor log on failure
         if: failure()
         run: cat ~/Library/Application\ Support/DekiEditor/Editor.log ~/.deki-editor/Editor.log 2>/dev/null || true
+
+  # Firmware for every ESP-IDF board of the board packages, from this archive
+  # and the packages about to be released (tools/ci/build-boards.sh). A package
+  # can build on the PC and not for a board: 0.60.0 went out with a
+  # deki-esp32-integration that did not compile for the LilyGO boards.
+  boards:
+    name: Board firmware (Linux archive)
+    needs: [check, linux]
+    env:
+      PACKAGES_BRANCH: ${{ needs.check.outputs.packages_branch }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    container:
+      image: ghcr.io/dekiengine/deki-linux-build:2
+      credentials:
+        username: ${{ github.actor }}
+        password: ${{ secrets.GITHUB_TOKEN }}
+    defaults:
+      run:
+        shell: bash -e {0}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.check.outputs.sha }}
+          submodules: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: release-linux
+          path: archive
+      # Which ESP-IDF the boards build with: deki-esp32-integration says.
+      - name: Which ESP-IDF
+        run: |
+          b="$PACKAGES_BRANCH"
+          git ls-remote --exit-code --heads https://github.com/dekiengine/deki-esp32-integration "$b" >/dev/null || b=master
+          git clone --quiet --depth 1 --branch "$b" https://github.com/dekiengine/deki-esp32-integration ci/esp32
+      # The nightly's caches (ci.yml, demo-firmware), which this run can read.
+      - name: Cache ESP-IDF
+        id: idf
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/deki-editor/toolchains/espressif
+            ~/.espressif
+          key: esp-idf-linux-container-v2-${{ hashFiles('ci/esp32/editor/ESPIDFToolchain.cpp') }}
+      - name: Cache ccache
+        uses: actions/cache@v6
+        with:
+          path: .ccache-firmware
+          key: ccache-firmware-linux-${{ github.sha }}
+          restore-keys: ccache-firmware-linux-
+      - name: Build firmware for every ESP-IDF board
+        env:
+          INSTALL_ESP_IDF: ${{ steps.idf.outputs.cache-hit != 'true' && '1' || '0' }}
+          IDF_CCACHE_ENABLE: "1"
+          CCACHE_MAXSIZE: 1G
+          CCACHE_COMPILERCHECK: content
+        run: |
+          export CCACHE_DIR="$GITHUB_WORKSPACE/.ccache-firmware"
+          tar -xzf archive/DekiEditor-*-linux-x86_64.tar.gz -C archive
+          editor="$PWD/archive/DekiEditor-linux-x86_64/DekiEditor"
+          bash tools/ci/build-boards.sh "$PACKAGES_BRANCH" "$RUNNER_TEMP/boards" \
+            lilygo_t_deck lilygo_t_deck_plus lilygo_t_display_s3_amoled elecrow_crowpanel_advanced_9_p4 \
+            -- xvfb-run -a "$editor"
+      - name: Editor log on failure
+        if: failure()
+        run: cat ~/.deki-editor/Editor.log ~/.config/DekiEditor/Editor.log 2>/dev/null || true
 
   # The release's credentials, tried in every run: a dry run that passes
   # means the pushes of a published one will go through.
@@ -471,7 +521,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos]
+    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos, boards]
     if: ${{ inputs.publish }}
     permissions:
       contents: write
