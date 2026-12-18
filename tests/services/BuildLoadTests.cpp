@@ -52,6 +52,18 @@ TEST(BuildLoad, JobCountStaysBetweenOneAndTheCores)
     }
 }
 
+TEST(BuildLoad, FreeMemoryLimitsTheJobs)
+{
+    constexpr uint64_t kGB = 1024ull * 1024 * 1024;
+    // 2 GB stay free for everything else.
+    EXPECT_EQ(BuildJobsFor(8 * kGB, kGB, 12), 6);
+    EXPECT_EQ(BuildJobsFor(8 * kGB, kGB, 4), 4);
+    EXPECT_EQ(BuildJobsFor(2 * kGB, kGB, 12), 1);
+    EXPECT_EQ(BuildJobsFor(kGB, kGB, 12), 1);
+    // Unknown.
+    EXPECT_EQ(BuildJobsFor(0, kGB, 12), 12);
+}
+
 #ifdef _WIN32
 // The job count reaches cmake --build and idf.py through the environment the
 // builds inherit (or the user's own value does, when they set one).

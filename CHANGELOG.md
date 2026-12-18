@@ -18,6 +18,31 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
   deleting while held. The editor's own shortcuts wait meanwhile, as in any
   text field.
 
+### Changed
+- **First builds for the desktop, the web and the Linux handhelds compile
+  faster**: the standard library headers are compiled once for the engine and
+  once for the game, not again for every source.
+- **ESP32 builds use more of the processor on computers with little free
+  memory.** The number of sources compiled at once allowed 1.5 GB for each,
+  which the editor's own files need; firmware sources take half of that at
+  most. With 5 GB free, four are compiled at once where it was two.
+- **Builds for every target keep what they compiled** (a compiler cache,
+  ccache, now shipped beside the editor). A clean build, a build after Clean
+  and a new project for the same board read what was compiled before: a
+  Miyoo Mini clean build went from about a minute to 15 seconds, the
+  desktop's from 71 to 17 and the web's from 130 to 54. The
+  reflection generator's compile, most of a first build's setup, is kept too.
+  The editor's own build of a project's packages uses it as well (with GCC
+  and Clang): a project whose `generated` folder was deleted built again in
+  28 seconds instead of about 115. A new project still compiles its packages
+  for the editor once. A game that uses `__DATE__` or
+  `__TIME__` still gets today's. ccache is GPL-3.0-or-later; its licence is in
+  `LICENSES/ccache/`. `-DDEKI_NO_COMPILER_CACHE=ON` turns it off for a build.
+- **Play mode rebuilds the game's own code faster after an edit**: it is
+  compiled with `-O1` instead of `-O3`, which cut a 2,000-line game source
+  from 5.7 seconds to 3.6. The engine, the packages and every build for a device
+  keep `-O3`. `-DDEKI_PLAY_FULL_OPTIMISATION=ON` keeps `-O3` for Play mode.
+
 ## 0.60.0 - 2026-12-13
 
 ### Added

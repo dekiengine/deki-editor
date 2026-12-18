@@ -13,7 +13,7 @@
 #
 #     dist\DekiEditor-windows-x86_64\
 #         DekiEditor.exe
-#         libdeki-*.dll, SDL3.dll, MinGW runtime DLLs, resources\, ninja.exe, sccache.exe
+#         libdeki-*.dll, SDL3.dll, MinGW runtime DLLs, resources\, ninja.exe, sccache.exe, ccache.exe
 #         toolchain\mingw64\bin\{g++.exe,gcc.exe,as.exe,ld.exe,cmake.exe,ninja.exe,...}
 #         toolchain\mingw64\lib\gcc\...            <- cc1plus, found via argv[0]
 #         toolchain\mingw64\include\{c++\...,wchar.h,...}

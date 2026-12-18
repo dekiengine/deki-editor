@@ -1226,6 +1226,48 @@ if(WIN32)
             "${DEKI_SCCACHE_EXE}"
             "$<TARGET_FILE_DIR:DekiEditor>/sccache.exe"
     )
+
+    # -------------------------------------------------------------------------
+    # Bundle ccache (GPL-3.0-or-later, LICENSES/ccache/) - the compiler cache
+    # the projects' own builds go through, for every target
+    # (deki-engine/cmake/DekiCompilerCache.cmake). Not sccache: that one runs
+    # the preprocessor over every source, which costs more than a source with
+    # a precompiled header takes to compile; ccache's depend mode does not.
+    # Shipped unmodified, as released.
+    # -------------------------------------------------------------------------
+    set(DEKI_CCACHE_VERSION "4.12.1")
+    set(DEKI_CCACHE_DIR_NAME "ccache-${DEKI_CCACHE_VERSION}-windows-x86_64")
+    set(DEKI_CCACHE_URL "https://github.com/ccache/ccache/releases/download/v${DEKI_CCACHE_VERSION}/${DEKI_CCACHE_DIR_NAME}.zip")
+    set(DEKI_CCACHE_SHA256 "98aea520d66905b8ba7a8e648a4cc0ca941d5e119d441f1e879a4a9045bf18f6")
+    set(DEKI_CCACHE_CACHE_DIR "${CMAKE_BINARY_DIR}/_deki_ccache")
+    set(DEKI_CCACHE_EXE "${DEKI_CCACHE_CACHE_DIR}/${DEKI_CCACHE_DIR_NAME}/ccache.exe")
+
+    if(NOT EXISTS "${DEKI_CCACHE_EXE}")
+        message(STATUS "Downloading bundled ccache ${DEKI_CCACHE_VERSION}...")
+        file(MAKE_DIRECTORY "${DEKI_CCACHE_CACHE_DIR}")
+        deki_download("${DEKI_CCACHE_URL}" "${DEKI_CCACHE_CACHE_DIR}/ccache.zip" "${DEKI_CCACHE_SHA256}" _deki_ccache_dl_status)
+        list(GET _deki_ccache_dl_status 0 _deki_ccache_dl_code)
+        if(NOT _deki_ccache_dl_code EQUAL 0)
+            message(FATAL_ERROR "Failed to download ccache: ${_deki_ccache_dl_status}")
+        endif()
+        execute_process(
+            COMMAND ${CMAKE_COMMAND} -E tar xf "${DEKI_CCACHE_CACHE_DIR}/ccache.zip"
+            WORKING_DIRECTORY "${DEKI_CCACHE_CACHE_DIR}"
+            RESULT_VARIABLE _deki_ccache_extract_result
+        )
+        if(NOT _deki_ccache_extract_result EQUAL 0)
+            message(FATAL_ERROR "Failed to extract ccache archive")
+        endif()
+        if(NOT EXISTS "${DEKI_CCACHE_EXE}")
+            message(FATAL_ERROR "ccache archive did not contain ccache.exe at ${DEKI_CCACHE_EXE}")
+        endif()
+    endif()
+
+    add_custom_command(TARGET DekiEditor POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${DEKI_CCACHE_EXE}"
+            "$<TARGET_FILE_DIR:DekiEditor>/ccache.exe"
+    )
 endif()
 
 # Tests. Excluded from the default build: build them with

@@ -253,6 +253,24 @@ DEKI_EDITOR_API void EmitPlatformDefines(std::ostream& out, const std::string& t
                                          const std::vector<std::string>& packageDefines,
                                          const std::vector<std::string>& skipDefines = {});
 
+/// Writes a precompiled header of the standard library headers most sources
+/// include, for each target's C++ sources. Reading those headers is most of
+/// what an ordinary source costs to compile. The project's and the engine's
+/// own headers stay out: editing one would compile every source again.
+DEKI_EDITOR_API void EmitStandardLibraryPch(std::ostream& out, const std::vector<std::string>& targets);
+
+/// True when a source or header of the project's src/ or packages/ asks the
+/// compiler for the date or time (__DATE__, __TIME__, __TIMESTAMP__). Their
+/// editor/ and tests/ folders are left out: they are not part of a build.
+DEKI_EDITOR_API bool NamesTheBuildTime(const std::string& projectPath);
+
+/// Writes the compiler cache's setup (the engine's DekiCompilerCache.cmake):
+/// ccache next to the editor or on PATH serves sources compiled before, in any
+/// build folder of any project. Needs DEKI_PROJECT_ROOT and DEKI_ENGINE_PATH
+/// set, and must come before the first target. codegenOnly keeps it to the
+/// reflection generator, for a build whose own sources must not go through it.
+DEKI_EDITOR_API void EmitCompilerCache(std::ostream& out, const std::string& projectPath, bool codegenOnly = false);
+
 /// Writes the target_include_directories block.
 DEKI_EDITOR_API void EmitIncludePaths(std::ostream& out, const std::string& targetName,
                                       const std::string& projectSrcRelPath = "${DEKI_PROJECT_PATH}/src",

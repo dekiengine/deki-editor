@@ -239,6 +239,10 @@ bool GenerateExecutableCMakeLists(const std::string& projectPath, const std::str
     file << "        \"Build this project from the editor rather than invoking CMake directly.\")\n";
     file << "endif()\n\n";
 
+    // Before the engine and the game are added, so every target compiles
+    // through it, and the reflection generator too.
+    EmitCompilerCache(file, projectPath);
+
     // Engine component metadata (src/generated/*.gen.cpp) comes from the editor
     // build and is reused through the deki-engine subdirectory below.
 
@@ -685,6 +689,8 @@ bool GenerateExecutableCMakeLists(const std::string& projectPath, const std::str
         }
         file << ")\n\n";
     }
+
+    EmitStandardLibraryPch(file, { "deki-engine-core", "DekiGame" });
 
     // Windows: console subsystem, so the program starts at main() (the platform package entry).
     file << "# Windows: subsystem\n";

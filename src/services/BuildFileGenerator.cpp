@@ -180,11 +180,11 @@ bool BuildFileGenerator::GenerateDesktopCMakeLists(const std::string& projectPat
     file << "set(CMAKE_CXX_STANDARD 23)\n";
     file << "set(CMAKE_CXX_STANDARD_REQUIRED ON)\n\n";
 
-    // No compiler cache: ninja's incremental builds are fast enough for the
-    // edit-and-reload loop, and sccache's direct mode replays cached
-    // `/showIncludes` output with paths of headers that have since moved, so
-    // ninja sees missing dependencies and relinks packages every build.
-    // Without a launcher, /showIncludes always reflects the current includes.
+    // No sccache: its direct mode replays cached `/showIncludes` output with
+    // paths of headers that have since moved, so ninja sees missing
+    // dependencies and relinks packages every build. ccache (below) does not
+    // replay a header list of its own in depend mode: it keeps the depfile the
+    // compiler wrote, and is used only with GCC and Clang (DekiCompilerCache.cmake).
 
     // Package DLLs go straight to generated/runtime/. PackageLoader loads
     // shadow copies of them, so overwriting runtime/<package>.dll mid-edit is
@@ -211,7 +211,15 @@ bool BuildFileGenerator::GenerateDesktopCMakeLists(const std::string& projectPat
     file << "    message(FATAL_ERROR\n";
     file << "        \"DEKI_ENGINE_PATH and DEKI_EDITOR_DIR must be supplied by the Deki Editor.\\n\"\n";
     file << "        \"Build this project from the editor rather than invoking CMake directly.\")\n";
-    file << "endif()\n";
+    file << "endif()\n\n";
+
+    // The compiler cache: this folder after a Clean, or with generated/
+    // deleted, finds what it compiled before, the reflection generator's
+    // compile included. Another project finds less: the packages are unity
+    // built, and a unity source names its sources by their full path, which
+    // differs per project. With generated/ deleted, a Miyoo Mini test project
+    // took 28 seconds to build again instead of about 115.
+    CMakeGen::EmitCompilerCache(file, projectPath);
 
     // Detect the editor's build layout here instead of at generation time: multi-config
     // (VS) puts the exe under build/bin/<Config>/, single-config (Ninja/Make) under
@@ -814,6 +822,15 @@ bool BuildFileGenerator::GenerateDesktopCMakeLists(const std::string& projectPat
     file << "    add_dependencies(${PROJECT_NAME} ${DEKI_RC_TARGETS_src})\n";
     file << "endif()\n";
     file << "target_precompile_headers(${PROJECT_NAME} PRIVATE \"${DEKI_PCH_HEADER}\")\n";
+    // The game's own code is compiled again after every edit, and at -O3 most
+    // of a save's wait is the optimiser. -O1 took a 2,000-line game source from
+    // about 6 s to 4. The engine and the packages keep -O3, and so does every
+    // build for a device. The option is set on the target, so its precompiled
+    // header is made the same way; it comes after CMake's own -O3 and wins.
+    // -DDEKI_PLAY_FULL_OPTIMISATION=ON keeps -O3.
+    file << "if(CMAKE_CXX_COMPILER_ID MATCHES \"GNU|Clang\" AND NOT DEKI_PLAY_FULL_OPTIMISATION)\n";
+    file << "    target_compile_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Release>:-O1>)\n";
+    file << "endif()\n";
     // PluginLoader loads the plugin DLL directly from bin/ (no shadow copy), so
     // Windows locks the file while the editor runs. It is built into a temp
     // directory, and the editor moves it into bin/ after a successful build.
