@@ -2,6 +2,7 @@
 
 #include <deki-editor/EditorExport.h>
 
+#include <cstdint>
 #include <string>
 
 namespace DekiEditor
@@ -31,9 +32,15 @@ DEKI_EDITOR_API std::string AtBuildPriority(const std::string& shellLine);
 /// no more than free memory holds, and at least one.
 DEKI_EDITOR_API int BuildJobCount();
 
+/// The rule behind it: how many jobs of memoryPerJob bytes fit into the memory
+/// that is free, less what is kept for everything else. 0 bytes available
+/// means unknown, and then the cores alone decide.
+DEKI_EDITOR_API int BuildJobsFor(uint64_t availableMemory, uint64_t memoryPerJob, int cores);
+
 /// Windows: sets CMAKE_BUILD_PARALLEL_LEVEL (cmake --build) and
-/// IDF_PY_BUILD_JOBS (idf.py) to BuildJobCount() for the processes this one
-/// starts next. A value the user set before the editor started is left alone.
+/// IDF_PY_BUILD_JOBS (idf.py) for the processes this one starts next: to
+/// BuildJobCount(), and to the same with the smaller memory an ESP-IDF source
+/// takes. A value the user set before the editor started is left alone.
 ///
 /// Does nothing elsewhere. There, setenv while another thread reads the
 /// environment can crash that thread (SDL_Init copies it at startup), so the
@@ -41,7 +48,7 @@ DEKI_EDITOR_API int BuildJobCount();
 DEKI_EDITOR_API void PrepareBuildJobs();
 
 /// A shell line that runs with the job count of PrepareBuildJobs:
-/// `export CMAKE_BUILD_PARALLEL_LEVEL=<n> IDF_PY_BUILD_JOBS=<n>; <line>`,
+/// `export CMAKE_BUILD_PARALLEL_LEVEL=<n> IDF_PY_BUILD_JOBS=<m>; <line>`,
 /// leaving out a variable the user set. The line as it is on Windows.
 DEKI_EDITOR_API std::string WithBuildJobs(const std::string& shellLine);
 

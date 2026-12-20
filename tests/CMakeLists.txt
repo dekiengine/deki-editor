@@ -80,6 +80,9 @@ set(TEST_SOURCES
     services/PrerequisitesTests.cpp
     services/BuildLoadTests.cpp
     services/CMakeCacheReaderTests.cpp
+    services/CodegenStepTests.cpp
+    services/StandardLibraryPchTests.cpp
+    services/CompilerCacheTests.cpp
     services/PathRelocationTests.cpp
     services/BuildTreeRelocationTests.cpp
     services/RegistrySourceTests.cpp
@@ -199,6 +202,11 @@ target_compile_definitions(DekiEditorTests PRIVATE
     # ProjectScaffoldTests reads the starter the editor ships, from the source
     # tree: the deployed copy only exists once DekiEditor itself has been built.
     DEKI_TEST_STARTER_JSON="${CMAKE_SOURCE_DIR}/resources/starter.json"
+    # CodegenStepTests runs the build step's script the way a build does.
+    DEKI_TEST_CMAKE="${CMAKE_COMMAND}"
+    DEKI_CODEGEN_STEP_SCRIPT="${DEKI_ENGINE_PATH}/cmake/DekiReflectionCodegenStep.cmake"
+    DEKI_PCH_CHECK_SCRIPT="${DEKI_ENGINE_PATH}/cmake/DekiPrecompiledHeader.cmake"
+    DEKI_COMPILER_CACHE_SCRIPT="${DEKI_ENGINE_PATH}/cmake/DekiCompilerCache.cmake"
 )
 target_link_libraries(DekiEditorTests PRIVATE
     GTest::gtest_main
@@ -710,7 +718,8 @@ deki_add_package_tests(deki-http TARGET DekiHttpTests
 # library but not ESP-IDF, F:/ read out of the game's file image, and the camera
 # sensor against a fake bus.
 deki_add_package_tests(deki-esp32-integration TARGET DekiESP32IntegrationTests NEEDS_EDITOR
-                       SOURCES editor/ESPIDFBuilder.cpp editor/ESPIDFToolchain.cpp editor/ESPIDFInstaller.cpp
+                       SOURCES editor/ESPIDFBuilder.cpp editor/ESPIDFToolchain.cpp editor/ESPIDFEnvironment.cpp
+                               editor/ESPIDFInstaller.cpp
                                ESP32FileSystem.cpp ESP32ProjectSettings.cpp camera/Sc2336.cpp)
 
 # The ELF reader that checks a Tactility device app's imports before it goes
@@ -806,6 +815,7 @@ deki_add_package_tests(deki-lovyangfx-integration TARGET DekiLovyanGFXIntegratio
 deki_add_package_tests(deki-lilygo-boards TARGET DekiLilyGOBoardsTests NEEDS_EDITOR
                        SOURCES ../deki-esp32-integration/editor/ESPIDFBuilder.cpp
                                ../deki-esp32-integration/editor/ESPIDFToolchain.cpp
+                               ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
                                ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
                        DEFINES "DEKI_LILYGO_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-lilygo-boards\""
                        LIBS nlohmann_json::nlohmann_json)
@@ -814,6 +824,7 @@ deki_add_package_tests(deki-lilygo-boards TARGET DekiLilyGOBoardsTests NEEDS_EDI
 deki_add_package_tests(deki-elecrow-boards TARGET DekiElecrowBoardsTests NEEDS_EDITOR
                        SOURCES ../deki-esp32-integration/editor/ESPIDFBuilder.cpp
                                ../deki-esp32-integration/editor/ESPIDFToolchain.cpp
+                               ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
                                ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
                        DEFINES "DEKI_ELECROW_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-elecrow-boards\""
                        LIBS nlohmann_json::nlohmann_json)

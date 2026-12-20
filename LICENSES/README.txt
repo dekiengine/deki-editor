@@ -57,6 +57,18 @@ lz4, miniz, mimalloc, cmark, unordered_dense); their notices are in
 Slang/third-party-notices/, and the licence texts Slang names in
 Slang/LICENSES/.
 
+The compiler cache, downloaded when the editor is built and shipped beside it
+unmodified as ccache.exe (CMakeLists.txt):
+
+Program          License                 License file                      Source
+---------------  ----------------------  --------------------------------  ------
+ccache 4.12.1    GPL-3.0-or-later        ccache/LICENSE.adoc,              https://github.com/ccache/ccache/releases/tag/v4.12.1
+                                         ccache/GPL-3.0.txt                (source: the release's ccache-4.12.1.tar.gz)
+
+ccache is a separate program the builds run; nothing of it is compiled into
+the editor. LICENSE.adoc also lists the licences of the code ccache itself
+includes.
+
 The FreeType License requires a credit in the documentation of a product that
 uses FreeType: "Portions of this software are copyright © The FreeType Project
 (www.freetype.org). All rights reserved." - this file is that credit.

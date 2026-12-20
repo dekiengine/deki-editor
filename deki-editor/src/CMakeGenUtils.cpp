@@ -1050,6 +1050,90 @@ void EmitPlatformDefines(std::ostream& out, const std::string& targetName, const
     out << ")\n";
 }
 
+void EmitStandardLibraryPch(std::ostream& out, const std::vector<std::string>& targets)
+{
+    out << "# The standard library, compiled once for all C++ sources of a target\n";
+    out << "include(\"${DEKI_ENGINE_PATH}/cmake/DekiPrecompiledHeader.cmake\")\n";
+    out << "deki_precompiled_header_works(_DEKI_PCH_WORKS)\n";
+    out << "if(_DEKI_PCH_WORKS)\n";
+    out << "    set(_DEKI_STD_HEADERS";
+    for (const char* header : { "algorithm",     "array",         "atomic",  "cmath",       "cstddef",     "cstdint",
+                                "cstdio",        "cstdlib",       "cstring", "functional",  "limits",      "map",
+                                "memory",        "optional",      "string",  "string_view", "type_traits", "typeindex",
+                                "unordered_map", "unordered_set", "utility", "vector" })
+    {
+        out << " " << header;
+    }
+    out << ")\n";
+    // $<ANGLE-R>: a bare > would end the generator expression.
+    out << "    list(TRANSFORM _DEKI_STD_HEADERS REPLACE \"(.+)\" "
+           "\"$<$<COMPILE_LANGUAGE:CXX>:<\\\\1$<ANGLE-R>>\")\n";
+    for (const auto& target : targets)
+    {
+        out << "    target_precompile_headers(" << target << " PRIVATE ${_DEKI_STD_HEADERS})\n";
+    }
+    out << "endif()\n\n";
+}
+
+bool NamesTheBuildTime(const std::string& projectPath)
+{
+    for (const char* dir : { "src", "packages" })
+    {
+        std::error_code ec;
+        fs::recursive_directory_iterator it(fs::path(projectPath) / dir, fs::directory_options::skip_permission_denied,
+                                            ec);
+        for (; !ec && it != fs::recursive_directory_iterator(); it.increment(ec))
+        {
+            const std::string name = it->path().filename().string();
+            if (it->is_directory(ec))
+            {
+                // Not part of a build.
+                if (name == "editor" || name == "tests" || name == ".git")
+                {
+                    it.disable_recursion_pending();
+                }
+                continue;
+            }
+            const std::string ext = it->path().extension().string();
+            if (ext != ".cpp" && ext != ".h" && ext != ".hpp" && ext != ".c" && ext != ".inl")
+            {
+                continue;
+            }
+            std::ifstream in(it->path(), std::ios::binary);
+            const std::string text((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+            for (const char* macro : { "__DATE__", "__TIME__", "__TIMESTAMP__" })
+            {
+                if (text.find(macro) != std::string::npos)
+                {
+                    return true;
+                }
+            }
+        }
+    }
+    return false;
+}
+
+void EmitCompilerCache(std::ostream& out, const std::string& projectPath, bool codegenOnly)
+{
+    out << "# Compiler cache: a source compiled before, in any build folder of any project,\n";
+    out << "# comes from the cache (see the engine's cmake/DekiCompilerCache.cmake)\n";
+    out << "include(\"${DEKI_ENGINE_PATH}/cmake/DekiCompilerCache.cmake\" OPTIONAL RESULT_VARIABLE "
+           "_deki_cache_module)\n";
+    out << "if(_deki_cache_module)\n";
+    out << "    deki_compiler_cache(\"${DEKI_PROJECT_ROOT}\"";
+    // A kept file would answer the date and time macros with old values.
+    if (NamesTheBuildTime(projectPath))
+    {
+        out << " TIME_MACROS_USED";
+    }
+    if (codegenOnly)
+    {
+        out << " CODEGEN_ONLY";
+    }
+    out << ")\n";
+    out << "endif()\n\n";
+}
+
 void EmitIncludePaths(std::ostream& out, const std::string& targetName, const std::string& projectSrcRelPath,
                       const std::vector<std::string>& extraPaths)
 {
