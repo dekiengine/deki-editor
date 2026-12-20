@@ -8,6 +8,12 @@
 #         with:
 #           package: deki-gps
 #
+# A package that builds for boards also names some, one with its console on USB
+# and one on a UART (`boards: lilygo_t_deck_plus elecrow_crowpanel_advanced_9_p4`):
+# the firmware job then builds a new project's firmware for each, with this
+# commit of the package in it. A change can compile on the PC and not for a
+# board, and for one board and not another.
+#
 # It checks out the package at the commit under test, the editor and engine at
 # master, and what the package requires from the registry at master
 # (tools/ci/clone_packages.py --for), then builds and runs that package's test
@@ -34,6 +40,11 @@ on:
         required: false
         type: string
         default: master
+      boards:
+        description: ESP-IDF boards to build firmware for, space separated (none by default)
+        required: false
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -153,3 +164,133 @@ jobs:
       - name: ccache stats
         if: always()
         run: ccache -s
+
+  # A new project's firmware for each board in `boards`, with the package at
+  # this commit and everything else at master (tools/ci/build-boards.sh). The
+  # editor is built here, from master: the package repositories cannot use the
+  # editor CI's build or its image.
+  firmware:
+    name: ${{ inputs.package }} firmware
+    if: inputs.boards != ''
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Check out the package
+        uses: actions/checkout@v7
+        with:
+          path: packages/${{ inputs.package }}
+
+      - name: Check out deki-editor and deki-engine
+        uses: actions/checkout@v7
+        with:
+          repository: dekiengine/deki-editor
+          ref: ${{ inputs.editor-ref }}
+          path: deki-editor
+          submodules: false
+          persist-credentials: false
+
+      - name: Fetch deki-engine
+        id: editor
+        run: |
+          git -C deki-editor submodule update --init --depth=1
+          echo "sha=$(git -C deki-editor rev-parse --short HEAD)-$(git -C deki-editor/deki-engine rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+
+      # Which ESP-IDF the boards build with: deki-esp32-integration says, at
+      # this commit when it is the package under test.
+      - name: Which ESP-IDF
+        run: |
+          src="packages/deki-esp32-integration"
+          if [ ! -d "$src" ]; then
+            git clone --quiet --depth 1 https://github.com/dekiengine/deki-esp32-integration esp32
+            src=esp32
+          fi
+          cp "$src/editor/ESPIDFToolchain.cpp" esp-idf-toolchain.cpp
+
+      # As the tests job: out of the repository-named workspace. The package
+      # goes beside the editor, not in its packages folder: the editor's build
+      # would make test targets of it there, without the packages they need.
+      - name: Move out of the repository-named workspace
+        id: moved
+        run: |
+          echo "deps=${{ hashFiles('deki-editor/CMakeLists.txt', 'deki-editor/tests/CMakeLists.txt') }}" >> "$GITHUB_OUTPUT"
+          root="$RUNNER_TEMP/w"
+          mkdir -p "$root"
+          mv deki-editor "$root/"
+          mv packages "$root/under-test"
+          echo "ROOT=$root" >> "$GITHUB_ENV"
+          echo "CCACHE_DIR=$RUNNER_TEMP/ccache" >> "$GITHUB_ENV"
+
+      - name: Install toolchain and SDL3 build dependencies
+        run: |
+          bash "$ROOT/deki-editor/tools/ci/add_toolchain_ppa.sh"
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            g++-16 gcc-16 cmake ninja-build ccache git curl pkg-config xvfb \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxi-dev \
+            libxss-dev libxkbcommon-dev libwayland-dev libdecor-0-dev \
+            libegl1-mesa-dev libgl1-mesa-dev libasound2-dev libpulse-dev \
+            libdbus-1-dev libudev-dev
+
+      - name: Cache fetched dependencies
+        uses: actions/cache@v6
+        with:
+          path: |
+            ${{ runner.temp }}/w/deki-editor/build/_deps
+            !${{ runner.temp }}/w/deki-editor/build/_deps/*-build
+          key: deps-linux-${{ steps.moved.outputs.deps }}
+          restore-keys: deps-linux-
+
+      - name: Cache compiler output
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ccache
+          key: ccache-editor-${{ steps.editor.outputs.sha }}
+          restore-keys: ccache-editor-
+
+      # Where the editor keeps toolchains on Linux, and the compilers and
+      # Python environment ESP-IDF's install puts in ~/.espressif.
+      - name: Cache ESP-IDF
+        id: idf
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.local/share/deki-editor/toolchains/espressif
+            ~/.espressif
+          key: esp-idf-linux-runner-v1-${{ hashFiles('esp-idf-toolchain.cpp') }}
+
+      # The boards' compiles, mostly the same ESP-IDF sources every time.
+      - name: Cache firmware compiler output
+        uses: actions/cache@v6
+        with:
+          path: ${{ runner.temp }}/ccache-firmware
+          key: ccache-firmware-${{ github.sha }}
+          restore-keys: ccache-firmware-
+
+      - name: Build the editor
+        run: |
+          cmake -S "$ROOT/deki-editor" -B "$ROOT/deki-editor/build" -G Ninja -DCMAKE_BUILD_TYPE=$CMAKE_BUILD_TYPE \
+            -DCMAKE_C_COMPILER=gcc-16 -DCMAKE_CXX_COMPILER=g++-16 -DDEKI_GXX16=g++-16 \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+          cmake --build "$ROOT/deki-editor/build" --target DekiEditor
+          ccache -s
+
+      - name: Build firmware for ${{ inputs.boards }}
+        env:
+          PACKAGE_UNDER_TEST: ${{ runner.temp }}/w/under-test/${{ inputs.package }}
+          INSTALL_ESP_IDF: ${{ steps.idf.outputs.cache-hit != 'true' && '1' || '0' }}
+          IDF_CCACHE_ENABLE: "1"
+          CCACHE_MAXSIZE: 1G
+          # By content, not by time: ESP-IDF writes a specs file every compile
+          # names again at each configure.
+          CCACHE_COMPILERCHECK: content
+        run: |
+          export CCACHE_DIR="$RUNNER_TEMP/ccache-firmware"
+          build="$ROOT/deki-editor/build"
+          export LD_LIBRARY_PATH="$build/lib:$build/bin"
+          bash "$ROOT/deki-editor/tools/ci/build-boards.sh" master "$RUNNER_TEMP/boards" ${{ inputs.boards }} \
+            -- xvfb-run -a "$build/bin/DekiEditor"
+          ccache -s
+
+      - name: Editor log on failure
+        if: failure()
+        run: cat ~/.deki-editor/Editor.log ~/.config/DekiEditor/Editor.log 2>/dev/null || true

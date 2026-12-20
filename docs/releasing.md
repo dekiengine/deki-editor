@@ -133,6 +133,11 @@ Every box, on the branches about to be released:
   five devices in a fresh copy). A check that needs
   an empty cache, such as what a first open logs, only needs the copy opened,
   not its devices built.
+
+  The Release workflow builds every ESP-IDF board's firmware too, from a new
+  project with the packages about to be released (its Board firmware job),
+  and does not publish until those build. It checks that the code compiles
+  for each board, not that it runs there: the checklist above still does that.
 - [ ] **An existing project still works.** Open a project made with the
   previous release in the new editor without updating anything, and build
   it. It must load and build as before. This is the check for rule 1.
@@ -198,7 +203,8 @@ checks it:
 
 1. **The code (4.1 to 4.4).** In deki-engine, deki-editor (its submodule on
    the engine's release commit) and every package in the registry with
-   commits since its last tag, it puts the branch onto the default branch
+   commits since its last tag (one that only changes `.github`, its CI, does
+   not count), it puts the branch onto the default branch
    (`master`, or `main` for some packages; fast-forward only). It sets the
    version: the engine's and editor's `project()`, and in each package's
    `CHANGELOG.md`, `## Unreleased` becomes `## X.Y.Z` (no date for packages).

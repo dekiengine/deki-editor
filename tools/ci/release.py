@@ -425,7 +425,10 @@ def prepare_package(work: Path, entry: dict, version: str, branch: str, oldest: 
         print(f"{entry['id']}: {version} is already tagged")
         return planned(commit), None, []
     last = max(tags, key=version_key) if tags else None
-    changes = int(git(path, "rev-list", "--count", f"{last}..HEAD" if last else "HEAD", capture=True))
+    # A commit that only changes the repository's CI (.github) changes nothing
+    # anyone installs: the package keeps its version for it (rule 2).
+    changes = int(git(path, "rev-list", "--count", f"{last}..HEAD" if last else "HEAD", "--", ".",
+                      ":(exclude).github", capture=True))
     if changes == 0 and not everyone:
         print(f"{entry['id']}: nothing since {last}; keeps it")
         return None, None, []
