@@ -159,6 +159,7 @@ set(TEST_SOURCES
     core/PropertyColorTests.cpp
     core/HeadlessRuntimeTests.cpp
     core/SafeDestroyTests.cpp
+    core/RefIndexTests.cpp
 
     # Service tests
     services/HotReloadServiceTests.cpp
