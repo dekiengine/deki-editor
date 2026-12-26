@@ -4,6 +4,19 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+The editor's own windows and tools are as in 0.70.0. What is new is in the engine
+and the packages: update the editor first, then the packages.
+
+### Changed
+- **Pages with many objects open sooner**, in the Play view and on every device:
+  the engine finds what a page refers to in a sorted list
+  ([deki-engine](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md)).
+- **Lists scroll and popups open without the page being drawn again** on MIPI-DSI
+  screens of the ESP32-P4 (deki-rendering, deki-display and
+  deki-esp32-integration 0.71.0).
+
 ## 0.70.0 - 2026-12-20
 
 ### Added
