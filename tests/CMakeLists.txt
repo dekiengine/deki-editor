@@ -752,6 +752,7 @@ deki_add_package_tests(deki-spi TARGET DekiSPITests SOURCES DekiSPI.cpp SPIBusCo
 set(_deki_display_srcs InitSequence.cpp Controllers.cpp PanelController.cpp PanelDisplay.cpp SpiPanelIO.cpp
                        QspiPanelIO.cpp ParallelPanelIO.cpp Rgb666PanelIO.cpp ScanlineClock.cpp
                        DisplayPanelComponent.cpp MipiDsi.cpp DsiDisplay.cpp DsiPanelComponent.cpp
+                       StartedDsi.cpp Lt8912b.cpp HdmiDisplayComponent.cpp
                        TouchMapper.cpp GT911Touch.cpp CST816Touch.cpp FT5x06Touch.cpp XPT2046Touch.cpp
                        PanelTouchInput.cpp
                        TouchPanelComponent.cpp ../deki-spi/DekiSPI.cpp ../deki-gpio/DekiGPIO.cpp
@@ -828,6 +829,16 @@ deki_add_package_tests(deki-elecrow-boards TARGET DekiElecrowBoardsTests NEEDS_E
                                ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
                                ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
                        DEFINES "DEKI_ELECROW_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-elecrow-boards\""
+                       LIBS nlohmann_json::nlohmann_json)
+
+# The Olimex boards, read as the editor reads them, and the ESP32-P4-PC's pins
+# against Olimex's schematic.
+deki_add_package_tests(deki-olimex-boards TARGET DekiOlimexBoardsTests NEEDS_EDITOR
+                       SOURCES ../deki-esp32-integration/editor/ESPIDFBuilder.cpp
+                               ../deki-esp32-integration/editor/ESPIDFToolchain.cpp
+                               ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
+                               ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
+                       DEFINES "DEKI_OLIMEX_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-olimex-boards\""
                        LIBS nlohmann_json::nlohmann_json)
 
 # deki-miyoo-boards' builder off a Miyoo: the toolchain file and CMake it
