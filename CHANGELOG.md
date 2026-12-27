@@ -4,6 +4,18 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+The editor's own windows and tools are as in 0.71.0. What is new is in the
+packages: update the editor first, then the packages.
+
+### Added
+- **Heltec Vision Master T190** as a build target, in the new
+  deki-heltec-boards package: its 1.9" screen, the BOOT and USER buttons and
+  the SX1262 LoRa radio.
+- **Push buttons on GPIO pins as keys** (deki-input 0.71.1), which the
+  Vision Master T190's two buttons use.
+
 ## 0.71.0 - 2026-12-26
 
 The editor's own windows and tools are as in 0.70.0. What is new is in the engine
