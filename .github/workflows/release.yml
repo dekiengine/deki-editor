@@ -474,6 +474,7 @@ jobs:
           editor="$PWD/archive/DekiEditor-linux-x86_64/DekiEditor"
           bash tools/ci/build-boards.sh "$PACKAGES_BRANCH" "$RUNNER_TEMP/boards" \
             lilygo_t_deck lilygo_t_deck_plus lilygo_t_display_s3_amoled elecrow_crowpanel_advanced_9_p4 \
+            heltec_vision_master_t190 \
             -- xvfb-run -a "$editor"
       - name: Editor log on failure
         if: failure()
@@ -675,8 +676,13 @@ jobs:
           python3 - <<'EOF'
           import json, subprocess
           for pkg in json.load(open("deki-registry/index.json", encoding="utf-8"))["packages"]:
-              subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", pkg["latest"],
-                              f"https://github.com/{pkg['repo']}.git", f"packages/{pkg['id']}"], check=True)
+              url = f"https://github.com/{pkg['repo']}.git"
+              tagged = subprocess.run(["git", "ls-remote", "--tags", "--exit-code", url, f"refs/tags/{pkg['latest']}"],
+                                      capture_output=True).returncode == 0
+              # A new package's entry names the version this release gives it, so in
+              # a dry run its tag is not there yet: its default branch is what it tags.
+              branch = ["--branch", pkg["latest"]] if tagged else []
+              subprocess.run(["git", "clone", "--quiet", "--depth", "1", *branch, url, f"packages/{pkg['id']}"], check=True)
           EOF
       - name: Build the docs
         if: ${{ !inputs.publish }}
