@@ -631,7 +631,7 @@ deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
 # The keyboard and trackball drivers take how a device is read as a function,
 # so they need no bus here.
 deki_add_package_tests(deki-input TARGET DekiInputTests
-                       SOURCES InputCollider.cpp InputDispatch.cpp I2CKeyboard.cpp Trackball.cpp DekiInput.cpp)
+                       SOURCES InputCollider.cpp InputDispatch.cpp I2CKeyboard.cpp Trackball.cpp GpioButtons.cpp DekiInput.cpp)
 
 # BuildOpaqueRowSpans is header-inline. It decides which pixels the blitter
 # copies straight, and getting it wrong is visible only as a wrong pixel in a
@@ -828,6 +828,16 @@ deki_add_package_tests(deki-elecrow-boards TARGET DekiElecrowBoardsTests NEEDS_E
                                ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
                                ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
                        DEFINES "DEKI_ELECROW_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-elecrow-boards\""
+                       LIBS nlohmann_json::nlohmann_json)
+
+# The Heltec boards, read as the editor reads them, and the T190's pins
+# against Heltec's schematic.
+deki_add_package_tests(deki-heltec-boards TARGET DekiHeltecBoardsTests NEEDS_EDITOR
+                       SOURCES ../deki-esp32-integration/editor/ESPIDFBuilder.cpp
+                               ../deki-esp32-integration/editor/ESPIDFToolchain.cpp
+                               ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
+                               ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
+                       DEFINES "DEKI_HELTEC_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-heltec-boards\""
                        LIBS nlohmann_json::nlohmann_json)
 
 # deki-miyoo-boards' builder off a Miyoo: the toolchain file and CMake it
