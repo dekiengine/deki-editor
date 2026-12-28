@@ -771,10 +771,12 @@ deki_add_package_tests(deki-gpio TARGET DekiGPIOTests SOURCES DekiGPIO.cpp GpioP
 
 # The audio core (file header, ADPCM, the mixer, streaming from a fake file
 # system), the editor's import (WAV, converting, settings, the compile), and
-# the MAX98357 amp over a fake I2S channel from deki-i2s's factory.
+# the MAX98357 amp and the ES8311 codec over a fake I2S channel from deki-i2s's
+# factory.
 deki_add_package_tests(deki-audio TARGET DekiAudioTests NEEDS_EDITOR
                        SOURCES AudioFile.cpp ImaAdpcm.cpp Audio.cpp AudioReader.cpp Mixer.cpp AudioOutput.cpp
-                               DekiAudio.cpp PumpWorker.cpp chips/MAX98357Audio.cpp ../deki-i2s/DekiI2S.cpp
+                               DekiAudio.cpp PumpWorker.cpp chips/I2SAudio.cpp chips/ES8311Audio.cpp
+                               ../deki-i2s/DekiI2S.cpp
                                editor/AudioDecode.cpp editor/OggDecode.cpp editor/AudioConvert.cpp
                                editor/AudioSettings.cpp editor/AudioCompile.cpp editor/Mp3Decode.cpp
                        DEFINES DEKI_I2S_EXPORTS FEATURE_REQUIRES deki-i2s)
