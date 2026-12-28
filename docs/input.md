@@ -111,7 +111,7 @@ A mouse's other buttons and its wheel have events of their own, so a right click
 | `MouseMiddleButtonDown`, `MouseMiddleButtonUp` | The wheel, pressed |
 | `MouseWheel` | The wheel turned: `event.wheel` is how many steps, positive up |
 
-They come from a desktop build and from a USB mouse on a board, not yet from the editor's Play view.
+They come from a desktop build, a USB mouse on a board and the editor's Play view. A **Scroll**, a **List**, an open **Dropdown** and a **Roller** already use the wheel when the pointer is over them.
 
 For a button, use a **Button Component**: see [UI widgets](ui-widgets.md).
 
@@ -134,4 +134,4 @@ void Target::Start()
 }
 ```
 
-`onPointerUp`, `onPointerEnter`, `onPointerExit` and `onPointerMove` work the same way.
+`onPointerUp`, `onPointerEnter`, `onPointerExit` and `onPointerMove` work the same way. `onWheel` gets how many steps the wheel turned, positive up, and returns true when it used them.

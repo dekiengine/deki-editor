@@ -702,6 +702,33 @@ void PlayViewPanel::Draw()
                 m_App->HandlePlayModeInput(gameX, gameY, false, true, false);
             }
 
+            // The other buttons and the wheel. One pressed over the game is
+            // let go wherever the mouse is by then.
+            constexpr struct
+            {
+                ImGuiMouseButton imgui;
+                Deki::HostMouse::Button deki;
+            } kOtherButtons[] = { { ImGuiMouseButton_Right, Deki::HostMouse::Button::Right },
+                                  { ImGuiMouseButton_Middle, Deki::HostMouse::Button::Middle } };
+            for (size_t i = 0; i < std::size(kOtherButtons); ++i)
+            {
+                bool& held = m_PlayModeButtonDown[i];
+                if (!held && inBounds && ImGui::IsMouseClicked(kOtherButtons[i].imgui))
+                {
+                    held = true;
+                    m_App->HandlePlayModeMouseButton(kOtherButtons[i].deki, gameX, gameY, true);
+                }
+                else if (held && !ImGui::IsMouseDown(kOtherButtons[i].imgui))
+                {
+                    held = false;
+                    m_App->HandlePlayModeMouseButton(kOtherButtons[i].deki, gameX, gameY, false);
+                }
+            }
+            if (inBounds && io.MouseWheel != 0.0f)
+            {
+                m_App->HandlePlayModeWheel(gameX, gameY, io.MouseWheel);
+            }
+
             // The mouse left the game while hovering (not dragging): send a move
             // far off screen so the game clears its hover state.
             if (!m_TouchInputMode && !inBounds && m_WasHoveringInBounds && !m_PlayModeDragging)

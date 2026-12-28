@@ -658,6 +658,7 @@ set(_deki_2d_test_srcs Sprite.cpp ScrollComponent.cpp ClipComponent.cpp Gradient
                        DatePickerComponent.cpp RollerComponent.cpp SpriteComponent.cpp SpriteBatchComponent.cpp TextareaComponent.cpp
                        KeyboardComponent.cpp ChartComponent.cpp TextComponent.cpp BitmapFont.cpp
                        ../deki-input/InputCollider.cpp ../deki-input/InputDispatch.cpp ../deki-input/DekiInput.cpp
+                       ../deki-input/DekiInputSystem.cpp
                        ../deki-rendering/QuadBlit.cpp ../deki-rendering/BlitPipeline.cpp ../deki-rendering/DirtyRegion.cpp
                        ../deki-rendering/RendererComponent.cpp ../deki-rendering/Standard2DRenderer.cpp
                        ../deki-rendering/PackedPixels.cpp
@@ -768,6 +769,9 @@ deki_add_package_tests(deki-display TARGET DekiDisplayTestsBigEndian SOURCES ${_
 
 # GpioPinSetup against a fake GPIO backend.
 deki_add_package_tests(deki-gpio TARGET DekiGPIOTests SOURCES DekiGPIO.cpp GpioPinSetup.cpp)
+
+# The Ethernet step, with a fake port in place of the platform's.
+deki_add_package_tests(deki-ethernet TARGET DekiEthernetTests SOURCES EthernetPort.cpp EthernetComponent.cpp)
 
 # The audio core (file header, ADPCM, the mixer, streaming from a fake file
 # system), the editor's import (WAV, converting, settings, the compile), and

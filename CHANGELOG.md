@@ -4,6 +4,13 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Added
+- **The Play view sends right click, middle click and the mouse wheel to the
+  game**, as a desktop build and a USB mouse on a board do. The wheel scrolls
+  lists. Needs the deki-input and deki-2d released with it.
+
 ## 0.71.0 - 2026-12-26
 
 The editor's own windows and tools are as in 0.70.0. What is new is in the engine

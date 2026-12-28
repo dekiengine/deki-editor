@@ -17,6 +17,7 @@ class Sprite;
 struct SDL_Window;
 
 #include "core/Project.h"
+#include <deki/HostMouse.h>
 #include <deki/Scene.h>
 #include "panels/IPanel.h"
 #include "panels/HierarchyPanel.h"
@@ -306,6 +307,11 @@ public:
 
     // Play mode input (called from PlayViewPanel when in play mode)
     void HandlePlayModeInput(float gameX, float gameY, bool isDown, bool isMove, bool isUp);
+    /// The mouse's right or middle button. Downs only while playing; ups
+    /// always, so none stays pressed.
+    void HandlePlayModeMouseButton(Deki::HostMouse::Button button, float gameX, float gameY, bool down);
+    /// The wheel, in steps, positive up.
+    void HandlePlayModeWheel(float gameX, float gameY, float steps);
 
     // Play mode keyboard (called from PlayViewPanel while the play view is
     // focused). Key codes follow InputKeys.h. Key-downs only reach the game

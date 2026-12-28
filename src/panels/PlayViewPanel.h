@@ -49,6 +49,8 @@ private:
     // leaves the canvas mid-drag.
     bool m_PlayModeDragging = false;
     bool m_WasHoveringInBounds = false;
+    // The right and the middle button, pressed over the game and not let go.
+    bool m_PlayModeButtonDown[2] = {};
 
     // Touch input: move events go out only while pressed, as on an embedded
     // touchscreen.

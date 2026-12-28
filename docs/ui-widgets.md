@@ -32,7 +32,8 @@ colour format, and each one is a component you add to an object.
 
 The two building blocks under them are useful on their own: **Shape** draws a
 rounded rectangle, ellipse, arc, triangle or tick with smooth edges, and
-**Scroll** scrolls its children by dragging, with momentum.
+**Scroll** scrolls its children by dragging, with momentum, or with the mouse
+wheel.
 
 ## Adding one
 

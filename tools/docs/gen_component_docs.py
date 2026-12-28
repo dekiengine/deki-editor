@@ -607,7 +607,7 @@ PACKAGE_GROUPS = [
                               "deki-display", "deki-lovyangfx-integration"]),
     ("Pins and buses", ["deki-gpio", "deki-i2c", "deki-i2s", "deki-spi", "deki-uart"]),
     ("Sensors and storage", ["deki-gps", "deki-camera", "deki-imu", "deki-rtc", "deki-sdcard"]),
-    ("Networks and radio", ["deki-wifi", "deki-ble", "deki-http", "deki-lora"]),
+    ("Networks and radio", ["deki-wifi", "deki-ethernet", "deki-ble", "deki-http", "deki-lora"]),
     ("Codes", ["deki-qr"]),
 ]
 

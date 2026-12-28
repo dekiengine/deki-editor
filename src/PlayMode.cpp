@@ -1089,6 +1089,30 @@ void EditorApp::HandlePlayModeInput(float gameX, float gameY, bool isDown, bool 
     inputSystem->DispatchInput(activeScene, worldX, worldY, isDown, isMove, isUp);
 }
 
+void EditorApp::HandlePlayModeMouseButton(Deki::HostMouse::Button button, float gameX, float gameY, bool down)
+{
+    if (down && m_PlayModeState != PlayModeState::Playing)
+    {
+        return;
+    }
+    if (auto* send = Deki::HostMouse::GetHandler().button)
+    {
+        send(button, static_cast<int32_t>(std::floor(gameX)), static_cast<int32_t>(std::floor(gameY)), down);
+    }
+}
+
+void EditorApp::HandlePlayModeWheel(float gameX, float gameY, float steps)
+{
+    if (m_PlayModeState != PlayModeState::Playing)
+    {
+        return;
+    }
+    if (auto* send = Deki::HostMouse::GetHandler().wheel)
+    {
+        send(static_cast<int32_t>(std::floor(gameX)), static_cast<int32_t>(std::floor(gameY)), steps);
+    }
+}
+
 void EditorApp::HandlePlayModeKey(uint32_t key, bool down)
 {
     // Key-downs only while playing. Key-ups always pass, so a key held when
