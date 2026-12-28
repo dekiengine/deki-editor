@@ -624,7 +624,8 @@ deki_add_package_tests(deki-impostors TARGET DekiImpostorsTests
 # The graph queries and the compiled-blob loader are in NodeGraphData.cpp;
 # the loader needs NodeFactory to resolve node types out of a blob.
 deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
-                       SOURCES NodeGraphData.cpp NodeFactory.cpp)
+                       SOURCES NodeGraphData.cpp NodeFactory.cpp
+                       LIBS nlohmann_json::nlohmann_json)
 
 # InputDispatch is a static claim; InputCollider's HitTest needs a Deki::Object
 # to take a world position from, which a test can build without codegen.
@@ -897,13 +898,16 @@ deki_add_package_tests(deki-mali TARGET DekiMaliTests NEEDS_EDITOR
 # The state machine interpreter. The action library is left out: its actions
 # reach into objects, scenes, deki-2d and deki-tween, which would make this a
 # project-shaped build. The tests register their own behaviour for two of the
-# package's real action types instead, so the interpreter runs unchanged.
+# package's real action types instead, so the interpreter runs unchanged. The
+# game actions, which reach no further than the object they are on, come in as
+# they are, and with them deki-nodegraph's draft: a graph edited as an editor
+# inside a game does it, then run.
 # CODEGEN for the node and component tables; deki-nodegraph's loader and
 # factory compiled in, as DekiNodeGraphTests does.
 deki_add_package_tests(deki-fsm TARGET DekiFsmTests CODEGEN
-                       SOURCES FsmComponent.cpp FsmGraphAsset.cpp FsmActionRegistry.cpp
+                       SOURCES FsmComponent.cpp FsmGraphAsset.cpp FsmActionRegistry.cpp FsmGameActions.cpp
                                ../deki-nodegraph/NodeGraphData.cpp ../deki-nodegraph/NodeFactory.cpp
-                               ../deki-nodegraph/editor/NodeTypeRegistry.cpp
+                               ../deki-nodegraph/NodeTypeRegistry.cpp ../deki-nodegraph/NodeGraphDraft.cpp
                        DEFINES DEKI_NODEGRAPH_EXPORTS
                        LIBS nlohmann_json::nlohmann_json)
 
