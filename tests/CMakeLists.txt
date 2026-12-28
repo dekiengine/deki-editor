@@ -632,7 +632,7 @@ deki_add_package_tests(deki-nodegraph TARGET DekiNodeGraphTests
 # so they need no bus here.
 deki_add_package_tests(deki-input TARGET DekiInputTests
                        SOURCES InputCollider.cpp InputDispatch.cpp I2CKeyboard.cpp Trackball.cpp GpioButtons.cpp
-                       UsbKeyboardMouse.cpp DekiInput.cpp)
+                       KeyboardLayout.cpp UsbMouseFormat.cpp UsbKeyboardMouse.cpp DekiInput.cpp)
 
 # BuildOpaqueRowSpans is header-inline. It decides which pixels the blitter
 # copies straight, and getting it wrong is visible only as a wrong pixel in a

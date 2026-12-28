@@ -62,6 +62,7 @@ Every event names its source in `event.source`:
 | `Miyoo` | The Miyoo Mini's buttons |
 | `I2CKeyboard` | The T-Deck's keyboard |
 | `Trackball` | The T-Deck's trackball |
+| `UsbKeyboardMouse` | A USB keyboard and mouse on a board |
 | `DekiDisplayTouch` | A touchscreen |
 | `Injected`, `Injected pointer` | The editor's Play view: its keyboard, gamepads and mouse |
 
@@ -101,6 +102,16 @@ To read typing, use `event.character`. It is `A` for shift and the A key, where 
 ## Touch and mouse
 
 A touch, a click and the T-Deck's trackball pointer all arrive as the Mouse events: `MouseButtonDown`, `MouseMove`, `MouseButtonUp`, with `event.x` and `event.y` in screen pixels.
+
+A mouse's other buttons and its wheel have events of their own, so a right click never presses a button:
+
+| Event | When |
+| --- | --- |
+| `MouseRightButtonDown`, `MouseRightButtonUp` | The right button |
+| `MouseMiddleButtonDown`, `MouseMiddleButtonUp` | The wheel, pressed |
+| `MouseWheel` | The wheel turned: `event.wheel` is how many steps, positive up |
+
+They come from a desktop build and from a USB mouse on a board, not yet from the editor's Play view.
 
 For a button, use a **Button Component**: see [UI widgets](ui-widgets.md).
 
