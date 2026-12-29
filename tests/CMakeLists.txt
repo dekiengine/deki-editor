@@ -553,7 +553,7 @@ set(DEKI_3D_TEST_SOURCES Raster3D.cpp Mesh3DBackend.cpp MeshAsset.cpp editor/Obj
     ../deki-rendering/GLApi.cpp ../deki-rendering/GLPresenter.cpp ../deki-rendering/GLBlitSink.cpp
     ../deki-rendering/GLGpuTimer.cpp ../deki-rendering/FrameDebug.cpp
     ../deki-rendering/ScreenEffect.cpp ../deki-rendering/ShaderAsset.cpp ../deki-rendering/QuadBlit.cpp
-    ../deki-rendering/BlitPipeline.cpp
+    ../deki-rendering/BlitPipeline.cpp ../deki-rendering/Upscale.cpp
     ../deki-rendering/RenderProfiler.cpp ../deki-rendering/editor/ShaderUses.cpp
     ../deki-rendering/editor/EffectShaderUse.cpp ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp)
 set(DEKI_3D_TEST_DEFINES DEKI_CAPABILITY_OPENGL DEKI_RENDERING_EXPORTS
@@ -617,7 +617,7 @@ deki_add_package_tests(deki-trees TARGET DekiTreesTests SOURCES TreeGenerator.cp
 # The impostor asset, its frames and the baker, with the ETC2 encoder the
 # baker compresses with and deki-3d's software rasteriser it pictures with.
 deki_add_package_tests(deki-impostors TARGET DekiImpostorsTests
-                       SOURCES ImpostorAsset.cpp editor/ImpostorBaker.cpp ../deki-3d/Mesh3DBackend.cpp ../deki-3d/Raster3D.cpp
+                       SOURCES ImpostorAsset.cpp editor/ImpostorBaker.cpp ../deki-3d/Mesh3DBackend.cpp ../deki-3d/Raster3D.cpp ../deki-rendering/Upscale.cpp
                                ../deki-rendering/Etc2.cpp ../deki-rendering/editor/Etc2Encoder.cpp
                        DEFINES DEKI_3D_EXPORTS DEKI_RENDERING_EXPORTS)
 
