@@ -181,8 +181,8 @@ Unticked, it is a dry run that changes nothing. It:
 - sets the version in the engine's and editor's `CMakeLists.txt` and turns
   each `## Unreleased` into `## X.Y.Z - YYYY-MM-DD`
   (`tools/ci/release.py stamp`), and checks the versions and the changelog;
-- builds the Windows, Linux and macOS archives, and with each, on a clean
-  machine, a new project and the Deki Demo (each package at the branch of the
+- builds the Windows and Linux archives (macOS is switched off for now), and
+  with each, on a clean machine, a new project and the Deki Demo (each package at the branch of the
   same name where it has one, else its default branch);
 - builds the docs from the Linux archive;
 - rehearses every release commit in throwaway clones: the engine, the
@@ -283,7 +283,7 @@ then `python tools/ci/release.py catalog --version X.Y.Z --plan plan.json --part
 and run the failed jobs again (`gh run rerun <run id> --failed`). The
 publish run then goes on from there. 0.40.0 went out this way, by hand.
 
-- [ ] **Check the release** has all three archives and their `.sha256`
+- [ ] **Check the release** has both archives (Windows and Linux) and their `.sha256`
   files, the registry lists the new versions, and the website offers the
   new download.
 

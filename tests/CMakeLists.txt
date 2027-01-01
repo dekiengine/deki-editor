@@ -839,6 +839,16 @@ deki_add_package_tests(deki-elecrow-boards TARGET DekiElecrowBoardsTests NEEDS_E
                        DEFINES "DEKI_ELECROW_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-elecrow-boards\""
                        LIBS nlohmann_json::nlohmann_json)
 
+# The Heltec boards, read as the editor reads them, and the T190's pins
+# against Heltec's schematic.
+deki_add_package_tests(deki-heltec-boards TARGET DekiHeltecBoardsTests NEEDS_EDITOR
+                       SOURCES ../deki-esp32-integration/editor/ESPIDFBuilder.cpp
+                               ../deki-esp32-integration/editor/ESPIDFToolchain.cpp
+                               ../deki-esp32-integration/editor/ESPIDFEnvironment.cpp
+                               ../deki-esp32-integration/editor/ESPIDFInstaller.cpp
+                       DEFINES "DEKI_HELTEC_BOARDS_DIR=\"${DEKI_PACKAGES_DIR}/deki-heltec-boards\""
+                       LIBS nlohmann_json::nlohmann_json)
+
 # The Olimex boards, read as the editor reads them, and the ESP32-P4-PC's pins
 # against Olimex's schematic.
 deki_add_package_tests(deki-olimex-boards TARGET DekiOlimexBoardsTests NEEDS_EDITOR

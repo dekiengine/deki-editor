@@ -6,10 +6,33 @@ are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob
 
 ## Unreleased
 
+Update the editor first, then the packages.
+
 ### Added
+- **Olimex ESP32-P4-PC** as a build target, in the new deki-olimex-boards
+  package: HDMI, USB keyboard and mouse, microSD, sound and Ethernet.
 - **The Play view sends right click, middle click and the mouse wheel to the
   game**, as a desktop build and a USB mouse on a board do. The wheel scrolls
   lists. Needs the deki-input and deki-2d released with it.
+- **Two more new packages:** deki-ethernet, a board's wired network, and
+  deki-graph-editor, a node graph editor inside a game.
+
+### Fixed
+- **Tactility apps that format numbers build again** (deki-tactility-integration
+  0.72.0): one that used `std::format` on a number with a decimal point was
+  refused. The Deki Demo was one of them.
+
+## 0.71.1 - 2026-12-27
+
+The editor's own windows and tools are as in 0.71.0. What is new is in the
+packages: update the editor first, then the packages.
+
+### Added
+- **Heltec Vision Master T190** as a build target, in the new
+  deki-heltec-boards package: its 1.9" screen, the BOOT and USER buttons and
+  the SX1262 LoRa radio.
+- **Push buttons on GPIO pins as keys** (deki-input 0.71.1), which the
+  Vision Master T190's two buttons use.
 
 ## 0.71.0 - 2026-12-26
 

@@ -1,8 +1,8 @@
 # Release: the Release button (Actions > Release > Run workflow) releases a
-# branch as a version, all of docs/releasing.md section 4. It builds Windows,
-# Linux and macOS from the branch with the version set (tools/ci/release.py
-# stamp), packages them with the bundled toolchain (tools/package-*.{ps1,sh}),
-# builds a new project and the Deki Demo with each archive on a clean
+# branch as a version, all of docs/releasing.md section 4. It builds Windows
+# and Linux (macOS is switched off for now) from the branch with the version
+# set (tools/ci/release.py stamp), packages them with the bundled toolchain
+# (tools/package-*.{ps1,sh}), builds a new project and the Deki Demo with each archive on a clean
 # machine, builds every ESP-IDF board's firmware, builds the docs, and only
 # then, with "publish" ticked:
 #   - puts the branch onto the default branch, commits and tags the version
@@ -238,6 +238,9 @@ jobs:
 
   macos:
     name: Package macOS
+    # macOS is not supported for now: switched off, with smoke-macos, and the
+    # release goes out without a macOS archive.
+    if: false
     needs: check
     runs-on: macos-latest
     timeout-minutes: 60
@@ -474,6 +477,7 @@ jobs:
           editor="$PWD/archive/DekiEditor-linux-x86_64/DekiEditor"
           bash tools/ci/build-boards.sh "$PACKAGES_BRANCH" "$RUNNER_TEMP/boards" \
             lilygo_t_deck lilygo_t_deck_plus lilygo_t_display_s3_amoled elecrow_crowpanel_advanced_9_p4 \
+            heltec_vision_master_t190 \
             -- xvfb-run -a "$editor"
       - name: Editor log on failure
         if: failure()
@@ -521,7 +525,7 @@ jobs:
 
   publish:
     name: Publish
-    needs: [check, access, windows, linux, macos, smoke-windows, smoke-linux, smoke-macos, boards]
+    needs: [check, access, windows, linux, smoke-windows, smoke-linux, boards]
     if: ${{ inputs.publish }}
     permissions:
       contents: write
@@ -596,7 +600,6 @@ jobs:
           echo "" >> notes.md
           echo "Archives are not code-signed yet; on Windows choose *More info → Run anyway* at the SmartScreen prompt. Verify with \`sha256sum -c <file>.sha256\`." >> notes.md
           echo "" >> notes.md
-          echo "macOS (Apple Silicon) needs the Command Line Tools (\`xcode-select --install\`). After unpacking, clear the download flag with \`xattr -dr com.apple.quarantine DekiEditor-macos-arm64\`." >> notes.md
           cat notes.md
       - name: Publish the GitHub release
         env:
@@ -675,8 +678,13 @@ jobs:
           python3 - <<'EOF'
           import json, subprocess
           for pkg in json.load(open("deki-registry/index.json", encoding="utf-8"))["packages"]:
-              subprocess.run(["git", "clone", "--quiet", "--depth", "1", "--branch", pkg["latest"],
-                              f"https://github.com/{pkg['repo']}.git", f"packages/{pkg['id']}"], check=True)
+              url = f"https://github.com/{pkg['repo']}.git"
+              tagged = subprocess.run(["git", "ls-remote", "--tags", "--exit-code", url, f"refs/tags/{pkg['latest']}"],
+                                      capture_output=True).returncode == 0
+              # A new package's entry names the version this release gives it, so in
+              # a dry run its tag is not there yet: its default branch is what it tags.
+              branch = ["--branch", pkg["latest"]] if tagged else []
+              subprocess.run(["git", "clone", "--quiet", "--depth", "1", *branch, url, f"packages/{pkg['id']}"], check=True)
           EOF
       - name: Build the docs
         if: ${{ !inputs.publish }}

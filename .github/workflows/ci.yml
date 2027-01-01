@@ -294,6 +294,9 @@ jobs:
   # ---------------------------------------------------------------------------
   macos:
     name: macOS (GCC 16)
+    # macOS is not supported for now: switched off, and the jobs that need
+    # it (smoke-macos, package-macos, archive-macos) are skipped with it.
+    if: false
     runs-on: macos-latest
     timeout-minutes: 60
     env:
