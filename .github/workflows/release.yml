@@ -477,7 +477,7 @@ jobs:
           editor="$PWD/archive/DekiEditor-linux-x86_64/DekiEditor"
           bash tools/ci/build-boards.sh "$PACKAGES_BRANCH" "$RUNNER_TEMP/boards" \
             lilygo_t_deck lilygo_t_deck_plus lilygo_t_display_s3_amoled elecrow_crowpanel_advanced_9_p4 \
-            heltec_vision_master_t190 \
+            heltec_vision_master_t190 olimex_esp32_p4_pc \
             -- xvfb-run -a "$editor"
       - name: Editor log on failure
         if: failure()
