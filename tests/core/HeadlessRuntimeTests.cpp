@@ -543,6 +543,45 @@ TEST(HeadlessRuntime, ReleaseUnusedAssetsFreesOnlyWhatNothingUses)
     engine.GetSceneSystem().ClearPersistentObjects(true);
 }
 
+// A ref emptied either way names no asset any more, so its asset is released.
+TEST(HeadlessRuntime, AnEmptiedRefLetsItsAssetGo)
+{
+    TestAssetsOnDisk files({ "asset-braces", "asset-nullptr" });
+    auto& engine = Deki::Engine::GetInstance();
+    Deki::Scene scene;
+    auto* braces = new AssetHolder();
+    auto* null = new AssetHolder();
+    Deki::Internal::AttachComponent(*scene.CreateDekiObject("Braces"), braces);
+    Deki::Internal::AttachComponent(*scene.CreateDekiObject("Null"), null);
+    braces->asset.guid = braces->asset.source = "asset-braces";
+    null->asset.guid = null->asset.source = "asset-nullptr";
+    ASSERT_NE(braces->asset.Get(), nullptr);
+    ASSERT_NE(null->asset.Get(), nullptr);
+    engine.GetSceneSystem().SetRootScene(&scene, false);
+    EXPECT_EQ(engine.ReleaseUnusedAssets(), 0u);
+
+    braces->asset = {};
+    null->asset = nullptr;
+    EXPECT_FALSE(braces->asset.HasGuid() || braces->asset.HasSource());
+    EXPECT_FALSE(null->asset.HasGuid() || null->asset.HasSource());
+    EXPECT_EQ(engine.ReleaseUnusedAssets(), 2u);
+    EXPECT_EQ(braces->asset.Get(), nullptr);
+    EXPECT_EQ(null->asset.Get(), nullptr);
+    EXPECT_EQ(g_Loads, 2);
+    engine.GetSceneSystem().SetRootScene(nullptr, false);
+}
+
+// An asset the code made itself goes into a ref as a pointer.
+TEST(HeadlessRuntime, ARefTakesAPointer)
+{
+    ReleaseTestAsset own{ "own" };
+    Deki::AssetRef<ReleaseTestAsset> ref;
+    ref = &own;
+    EXPECT_EQ(ref.Get(), &own);
+    const Deki::AssetRef<ReleaseTestAsset> copy = ref;
+    EXPECT_EQ(copy.Get(), &own);
+}
+
 // An AssetRef whose asset was freed loads it again when next asked.
 TEST(HeadlessRuntime, AFreedAssetLoadsAgainThroughItsRef)
 {

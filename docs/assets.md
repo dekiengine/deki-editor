@@ -37,6 +37,13 @@ if (hurtSprite)
 }
 ```
 
+When you are done with a large one, empty the field and ask the engine to free what nothing uses:
+
+```cpp
+hurtSprite = nullptr;
+Deki::Engine::GetInstance().ReleaseUnusedAssets();
+```
+
 ## Different settings per device
 
 An image's settings can differ per device, such as a smaller **Max Size** where memory is short: see [Sprites](sprites.md). Each device's build gets its own copy, so your other targets are not affected.
