@@ -432,7 +432,9 @@ jobs:
       - uses: ./.github/actions/checkout-with-engine
 
       - name: Check out every package
-        run: python3 tools/ci/clone_packages.py ../packages
+        env:
+          BRANCH: ${{ github.head_ref || github.ref_name }}
+        run: python3 tools/ci/clone_packages.py ../packages --branch "$BRANCH"
 
       - name: Cache FetchContent sources
         uses: actions/cache@v6
