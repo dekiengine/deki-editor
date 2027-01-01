@@ -14,8 +14,8 @@ Update the editor first, then the packages.
 - **The Play view sends right click, middle click and the mouse wheel to the
   game**, as a desktop build and a USB mouse on a board do. The wheel scrolls
   lists. Needs the deki-input and deki-2d released with it.
-- **Two more new packages:** deki-ethernet, a board's wired network, and
-  deki-graph-editor, a node graph editor inside a game.
+- **Wired network**, in the new deki-ethernet package: a board's Ethernet port,
+  its cable, address and speed.
 
 ### Fixed
 - **Tactility apps that format numbers build again** (deki-tactility-integration
