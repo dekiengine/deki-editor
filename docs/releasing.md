@@ -226,8 +226,10 @@ checks it:
 4. **The demo (4.6):** its released packages move onto `X.Y.Z` in
    `deki-packages.json` and `deki-packages-lock.json`.
 5. **The website (4.7):** `data/registry.json` (the registry's index),
-   `data/editor_release.json` (the new release's downloads) and the version
-   in `layouts/partials/structured-data.html`. The push to `main` deploys it.
+   `data/editor_release.json` (the new release's downloads),
+   `data/changelog.json` (what changed, from every `CHANGELOG.md`: the
+   website's changelog page) and the version in
+   `layouts/partials/structured-data.html`. The push to `main` deploys it.
 6. **The docs (4.7):** built from the new registry with the Linux archive and
    published (`tools/docs/build_docs.py --publish`): the main site to
    dekiengine/docs and each package's to its `gh-pages`.

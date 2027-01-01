@@ -31,7 +31,8 @@ publish  The code, in fresh clones (4.1 to 4.4): in deki-engine, then
          not made again.
 catalog  What users see, from the plan (4.5 to 4.7): the registry lists the
          released versions, the demo moves onto them, and the website takes
-         the new package list and the editor's download. --parts chooses
+         the new package list, the editor's download and what changed
+         (data/changelog.json, its changelog page). --parts chooses
          which are pushed. The website needs the editor's GitHub release to
          exist, so it comes after it.
 
@@ -42,6 +43,7 @@ RELEASE_TOKEN.
 from __future__ import annotations
 
 import argparse
+import base64
 import datetime
 import fnmatch
 import json
@@ -56,6 +58,8 @@ from pathlib import Path
 
 ORG = "dekiengine"
 SEMVER = r"\d+\.\d+\.\d+"
+# How a changelog says that a release changed nothing of its own.
+NOTHING_CHANGED = r"(### \w+\n)?(- )?No (engine changes|changes of its own)\b"
 EDITOR_REPO = "deki-editor"
 ENGINE_REPO = "deki-engine"
 REGISTRY_REPO = "registry"
@@ -633,9 +637,61 @@ def editor_release(version: str) -> dict | None:
     return {"assets": assets, "tag_name": release["tag_name"]}
 
 
+def changelog_sections(text: str) -> list[tuple[str, str, str]]:
+    """A CHANGELOG.md's releases: version, date ("" where the heading has
+    none) and text. "## Unreleased" is not one."""
+    headings = list(re.finditer(r"^## (.+?)[ \t]*$", text, re.M))
+    sections = []
+    for i, heading in enumerate(headings):
+        match = re.fullmatch(rf"({SEMVER})(?: - (\d{{4}}-\d{{2}}-\d{{2}}))?", heading.group(1))
+        if match:
+            end = headings[i + 1].start() if i + 1 < len(headings) else len(text)
+            sections.append((match.group(1), match.group(2) or "", text[heading.end():end].strip()))
+    return sections
+
+
+def fetch_changelog(repo: str, version: str, pushing: bool) -> str:
+    """CHANGELOG.md as `version` has it, or "" where there is none. In a
+    rehearsal the version is not tagged yet: then the default branch's."""
+    for query in (f"?ref={version}",) if pushing else (f"?ref={version}", ""):
+        try:
+            content = api(f"/repos/{repo}/contents/CHANGELOG.md{query}")["content"]
+            return base64.b64decode(content).decode("utf-8").replace("\r\n", "\n")
+        except urllib.error.HTTPError as error:
+            if error.code != 404:
+                raise
+    return ""
+
+
+def site_changelog(registry: Path, version: str, pushing: bool) -> dict:
+    """What changed in each release of the editor, newest first: the editor,
+    the engine, then the packages released with it, which have its version."""
+    editor = changelog_sections(fetch_changelog(f"{ORG}/{EDITOR_REPO}", version, pushing))
+    if pushing and version not in [v for v, _date, _text in editor]:
+        fail(f"{EDITOR_REPO}'s CHANGELOG.md has no {version} for the website")
+    releases = {v: {"version": v, "date": date, "parts": [{"ids": [EDITOR_REPO], "text": text}]}
+                for v, date, text in editor}
+    others = [(ENGINE_REPO, f"{ORG}/{ENGINE_REPO}", version)]
+    for package in json.loads((registry / "index.json").read_text(encoding="utf-8"))["packages"]:
+        others.append((package["id"], package["repo"], package["latest"]))
+    for part, repo, latest in others:
+        for v, _date, text in changelog_sections(fetch_changelog(repo, latest, pushing)):
+            # A release without changes of its own says only that.
+            if v not in releases or not text or re.match(NOTHING_CHANGED, text):
+                continue
+            # A change made to many packages has one text, shown once.
+            parts = releases[v]["parts"]
+            same = next((p for p in parts if p["text"] == text), None)
+            if same:
+                same["ids"].append(part)
+            else:
+                parts.append({"ids": [part], "text": text})
+    return {"releases": sorted(releases.values(), key=lambda r: version_key(r["version"]), reverse=True)}
+
+
 def update_site(site: Path, registry: Path, version: str, pushing: bool) -> bool:
-    """4.7: the website's package list is the registry's index, and its
-    editor download is the new release."""
+    """4.7: the website's package list is the registry's index, its editor
+    download is the new release, and its changelog has what changed."""
     (site / "data" / "registry.json").write_bytes((registry / "index.json").read_bytes())
     try:
         release = editor_release(version)
@@ -651,12 +707,19 @@ def update_site(site: Path, registry: Path, version: str, pushing: bool) -> bool
         fail(f"{EDITOR_REPO} has no GitHub release {version} yet: publish it before the website")
     else:
         print(f"{SITE_REPO}: data/editor_release.json waits for the GitHub release {version}")
+    try:
+        write_json_like(site / "data" / "changelog.json", site_changelog(registry, version, pushing))
+    except urllib.error.URLError as error:
+        if pushing:
+            raise
+        print(f"{SITE_REPO}: could not ask GitHub for the changelogs ({error}); rehearsed without them")
     structured = site / "layouts" / "partials" / "structured-data.html"
     if structured.exists():
         text, newline = read(structured)
         text = re.sub(r'("softwareVersion"\s+")' + SEMVER + '"', r"\g<1>" + version + '"', text)
         write(structured, text, newline)
-    return commit_if_changed(site, version, f"Deki {version}: the editor's download and the package list.")
+    return commit_if_changed(site, version, f"Deki {version}: the editor's download, the package list and "
+                             f"the changelog.")
 
 
 def cmd_catalog(args: argparse.Namespace) -> None:
