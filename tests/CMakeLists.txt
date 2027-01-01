@@ -36,6 +36,7 @@ set(TEST_SOURCES
     core/ObjectTransformTests.cpp
     core/ObjectTransform3DTests.cpp
     core/PresentFrameTests.cpp
+    core/RefreshPacerTests.cpp
     core/EditorRecoveryTests.cpp
     core/UnsavedChangesPromptTests.cpp
     core/UnitsTests.cpp

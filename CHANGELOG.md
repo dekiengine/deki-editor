@@ -4,6 +4,13 @@ Notable changes to the Deki Editor. Format-affecting and behaviour-affecting
 changes are listed with what a project has to do, if anything. Engine changes
 are in [deki-engine/CHANGELOG.md](https://github.com/dekiengine/deki-engine/blob/master/CHANGELOG.md).
 
+## Unreleased
+
+### Fixed
+- **Games built for a browser use much less of the processor and move evenly.**
+  They keep to the project's target frame rate and to the screen's refresh. Build
+  your game again to get it.
+
 ## 0.72.1 - 2027-01-01
 
 The editor's own windows and tools are as in 0.72.0. What is new is in the
